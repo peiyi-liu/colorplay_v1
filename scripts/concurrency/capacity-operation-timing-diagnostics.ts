@@ -37,6 +37,90 @@ type Code =
   | 'MISSING_RESPONSE'
   | 'MISSING_TERMINAL'
   | 'INVALID_PAYLOAD';
+type KongAvailability =
+  'OBSERVED' | 'MISSING' | 'INVALID' | 'DUPLICATE' | 'UNAVAILABLE' | 'CAP';
+interface KongTiming {
+  proxyLatencyMs: number | null;
+  upstreamLatencyMs: number | null;
+  proxyAvailability: KongAvailability;
+  upstreamAvailability: KongAvailability;
+}
+const unavailableKong = (availability: KongAvailability): KongTiming => ({
+  proxyLatencyMs: null,
+  upstreamLatencyMs: null,
+  proxyAvailability: availability,
+  upstreamAvailability: availability,
+});
+// Kong-reported milliseconds, not SQL/pool time or a full response-body duration.
+const kongTiming = (response: unknown): KongTiming => {
+  try {
+    if (!response || typeof response !== 'object' || types.isProxy(response))
+      return unavailableKong('UNAVAILABLE');
+    const descriptor = Object.getOwnPropertyDescriptor(response, 'headers');
+    if (!descriptor) return unavailableKong('MISSING');
+    if (!('value' in descriptor)) return unavailableKong('UNAVAILABLE');
+    const headers: unknown = descriptor.value;
+    if (
+      !headers ||
+      typeof headers !== 'object' ||
+      Array.isArray(headers) ||
+      types.isProxy(headers)
+    )
+      return unavailableKong('UNAVAILABLE');
+    const prototype: unknown = Object.getPrototypeOf(headers);
+    if (prototype !== null && prototype !== Object.prototype)
+      return unavailableKong('UNAVAILABLE');
+    const result = unavailableKong('MISSING'),
+      seen = { proxy: 0, upstream: 0 };
+    let count = 0;
+    // No header value is read until its own ASCII name matches the closed pair.
+    for (const key in headers) {
+      if (++count > 128) return unavailableKong('CAP');
+      if (key.length > 32 || !/^[A-Za-z-]+$/.test(key)) continue;
+      const name = key.toLowerCase();
+      const target =
+        name === 'x-kong-proxy-latency'
+          ? 'proxy'
+          : name === 'x-kong-upstream-latency'
+            ? 'upstream'
+            : null;
+      if (!target) continue;
+      const field = target === 'proxy' ? 'proxyLatencyMs' : 'upstreamLatencyMs';
+      const state =
+        target === 'proxy' ? 'proxyAvailability' : 'upstreamAvailability';
+      const value = Object.getOwnPropertyDescriptor(headers, key);
+      if (!value) continue;
+      if (++seen[target] > 1) {
+        result[field] = null;
+        result[state] = 'DUPLICATE';
+        continue;
+      }
+      if (!('value' in value)) {
+        result[state] = 'UNAVAILABLE';
+        continue;
+      }
+      const raw: unknown = value.value;
+      if (
+        typeof raw !== 'string' ||
+        raw.length > 16 ||
+        !/^[0-9]{1,6}(?:\.[0-9]{1,6})?$/.test(raw)
+      ) {
+        result[state] = 'INVALID';
+        continue;
+      }
+      const ms = Number(raw);
+      if (!Number.isFinite(ms) || ms > 60000) {
+        result[state] = 'INVALID';
+        continue;
+      }
+      result[field] = ms;
+      result[state] = 'OBSERVED';
+    }
+    return result;
+  } catch {
+    return unavailableKong('UNAVAILABLE');
+  }
+};
 interface Row {
   actorIndex: number;
   ordinal: number;
@@ -47,6 +131,7 @@ interface Row {
   responseCallbackAtNodeMs: number | null;
   terminalCallbackAtNodeMs: number | null;
   timing: Record<Field, number | null>;
+  kong: KongTiming;
   status: number | null;
   terminal: 'PENDING' | 'FINISHED' | 'FAILED' | 'CANCELLED';
   codes: Code[];
@@ -156,6 +241,7 @@ export const createCapacityOperationTimingDiagnostics = (
             receiveHeadersStart: null,
             receiveHeadersEnd: null,
           },
+          kong: unavailableKong('UNAVAILABLE'),
           status: null,
           terminal: 'PENDING',
           codes: [],
@@ -214,6 +300,7 @@ export const createCapacityOperationTimingDiagnostics = (
         )
           code(row, 'TIMING_ORDER');
         nodeOrder(row);
+        row.kong = kongTiming(response);
       },
       finished: (attempt, at) => {
         terminal(attempt, at, false);
@@ -259,6 +346,7 @@ export const createCapacityOperationTimingDiagnostics = (
       attempts: rows.map((r) => ({
         ...r,
         timing: { ...r.timing },
+        kong: { ...r.kong },
         codes: [...r.codes],
       })),
     };
@@ -280,6 +368,7 @@ export const createCapacityOperationTimingDiagnostics = (
     }
     for (const row of value.attempts) {
       Object.freeze(row.timing);
+      Object.freeze(row.kong);
       Object.freeze(row.codes);
       Object.freeze(row);
     }
