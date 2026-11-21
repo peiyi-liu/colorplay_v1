@@ -1,3 +1,4 @@
+import type { VerificationBatchReader } from './execution-profile-verification-files';
 import { loadExecutionProfileRuntime } from './execution-profile-runtime';
 import {
   profileRuntimeDescriptorSchema,
@@ -67,6 +68,7 @@ export const capacityRequestSchema = z.strictObject({
 });
 export type CapacityRequest = z.infer<typeof capacityRequestSchema>;
 export interface CapacityConfigIo {
+  readVerificationBatch?: VerificationBatchReader;
   platform?: string;
   execute?(
     helper: RootExecutable,

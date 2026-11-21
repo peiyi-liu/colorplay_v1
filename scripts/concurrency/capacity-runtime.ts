@@ -1,3 +1,4 @@
+import { readProfileVerificationBatch } from './execution-profile-verification-files';
 import { createCapacityRootCallAdmission } from './capacity-root-call-admission';
 import {
   createRootHelperDiagnostics,
@@ -107,6 +108,7 @@ export const executeCapacityRoot = async (
   }
 };
 const defaultIo: CapacityRuntimeIo = {
+  readVerificationBatch: readProfileVerificationBatch,
   read: readPrivateFunctionalFile,
   directory,
   git: readCapacityGitState,

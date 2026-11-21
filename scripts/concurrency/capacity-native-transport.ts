@@ -22,7 +22,7 @@ const CORE_SHA =
 const PACKAGE_SHA =
   '8243ae9fe675146825391eba8e2b06db88ea5ec94b8291a7394525965f3e7a32';
 const APPEND =
-  '\n;init_connection();init_frameDispatcher();init_crConnection();init_frame();module.exports=Object.freeze({Connection,Frame:Frame2,FrameDispatcher,CRConnection,playwright:inprocess_exports.playwright});\n';
+  '\n;init_connection();init_frameDispatcher();init_crConnection();init_frame();module.exports=Object.freeze({Connection,Frame:Frame2,FrameDispatcher,CRConnection,Page,playwright:inprocess_exports.playwright});\n';
 const sha = (raw: string | Buffer) =>
   createHash('sha256').update(raw).digest('hex');
 type PublicBrowser = Pick<BrowserType, 'launchServer' | 'connect'>;
@@ -70,6 +70,7 @@ const loadFactory = () => {
     Frame: transportData(exports, 'Frame'),
     FrameDispatcher: transportData(exports, 'FrameDispatcher'),
     CRConnection: transportData(exports, 'CRConnection'),
+    Page: transportData(exports, 'Page'),
   };
   registerTransportClasses(classes);
   const api = transportData(exports, 'playwright'),

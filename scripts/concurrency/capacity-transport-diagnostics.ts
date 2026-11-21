@@ -143,7 +143,10 @@ export type TransportDiagnostics = ReturnType<
 import { types } from 'node:util';
 type Call = (this: unknown, ...args: unknown[]) => unknown;
 export type TransportClasses = Readonly<
-  Record<'Connection' | 'Frame' | 'FrameDispatcher' | 'CRConnection', unknown>
+  Record<
+    'Connection' | 'Frame' | 'FrameDispatcher' | 'CRConnection' | 'Page',
+    unknown
+  >
 >;
 const object = (v: unknown): v is object =>
   v !== null &&
@@ -193,6 +196,7 @@ export const registerTransportClasses = (classes: TransportClasses) => {
         [key, 'goto'],
         [transportData(classes.CRConnection, 'prototype'), '_rawSend'],
         [transportData(classes.CRConnection, 'prototype'), '_onMessage'],
+        [transportData(classes.Page, 'prototype'), 'mainFrame'],
       ].map(([value, name]) => {
         if (!object(value) || typeof name !== 'string')
           throw Error('TRANSPORT_SHAPE_INVALID');
@@ -338,8 +342,23 @@ export const installTransportHooks = (
         url(transportData(args[0], 'url'));
         const frame = transportData(self, '_frame'),
           page = transportData(frame, '_page');
-        const main = transportData(page, 'mainFrame');
-        if (!callable(main) || Reflect.apply(main, page, []) !== frame)
+        const prototype = transportData(classes.Page, 'prototype');
+        const main = baselines
+          .get(ownerKey)
+          ?.find((r) => r.object === prototype && r.key === 'mainFrame');
+        if (
+          !object(page) ||
+          !transportInstance(page, classes.Page) ||
+          Object.hasOwn(page, 'mainFrame') ||
+          !object(prototype) ||
+          !main ||
+          !same(
+            Object.getOwnPropertyDescriptor(prototype, 'mainFrame'),
+            main.descriptor,
+          ) ||
+          !callable(main.descriptor.value) ||
+          Reflect.apply(main.descriptor.value, page, []) !== frame
+        )
           throw Error('TRANSPORT_FRAME_INVALID');
         const session = transportData(
           transportData(transportData(page, 'delegate'), '_mainFrameSession'),

@@ -1,3 +1,7 @@
+import type {
+  VerificationBatchReader,
+  VerificationReadResult,
+} from './execution-profile-verification-files';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -18,6 +22,7 @@ import {
 } from './root-helper-contracts';
 export interface ProfileRuntimeIo {
   platform?: string;
+  readVerificationBatch?: VerificationBatchReader;
   read(path: string, maximum: number): Promise<string>;
   execute?(
     helper: RootExecutable,
@@ -99,30 +104,77 @@ export const loadExecutionProfileRuntime = async (
         throw error;
       }
     };
-    const metadataResults = await Promise.allSettled([
-      metadata(
-        'PROFILE_META',
-        'execution-profile.json',
-        (value) => rootBytesSha256(value) === input.profileSha256,
-      ),
-      metadata(
-        'CLOSURE_META',
-        'execution-profile-helper-closure.json',
-        (value) => value === closureBytes,
-      ),
-    ] as const);
+    const batch = io.readVerificationBatch;
+    const results = (stage: 'METADATA' | 'HELPERS', count: number) =>
+      z
+        .array(
+          z.union([
+            z.strictObject({
+              status: z.literal('fulfilled'),
+              value: z.string(),
+            }),
+            z.strictObject({
+              status: z.literal('rejected'),
+              reason: z.unknown(),
+            }),
+          ]),
+        )
+        .length(count)
+        .parse(batch?.(stage, signal));
+    const metadataBatch = (): readonly VerificationReadResult[] => {
+      const phases = ['PROFILE_META', 'CLOSURE_META'] as const;
+      phases.forEach((phase) => {
+        emit(phase, 'ENTERED');
+      });
+      return results('METADATA', 2).map(
+        (result, index): VerificationReadResult => {
+          const phase = phases[index];
+          if (!phase) return rootHelperFailure();
+          try {
+            if (result.status === 'rejected') throw result.reason;
+            if (
+              index === 0
+                ? rootBytesSha256(result.value) !== input.profileSha256
+                : result.value !== closureBytes
+            )
+              return rootHelperFailure();
+            emit(phase, 'COMPLETED');
+            return result;
+          } catch (reason) {
+            emit(phase, 'FAILED');
+            return { status: 'rejected', reason };
+          }
+        },
+      );
+    };
+    const metadataResults = batch
+      ? metadataBatch()
+      : await Promise.allSettled([
+          metadata(
+            'PROFILE_META',
+            'execution-profile.json',
+            (value) => rootBytesSha256(value) === input.profileSha256,
+          ),
+          metadata(
+            'CLOSURE_META',
+            'execution-profile-helper-closure.json',
+            (value) => value === closureBytes,
+          ),
+        ] as const);
     for (const result of metadataResults)
       if (result.status === 'rejected') throw result.reason;
     emit('HELPER_BATCH', 'ENTERED');
     try {
-      const results = await Promise.allSettled(
-        linuxClosureNames.map(
-          async (name) =>
-            await io.read(join(ROOT_RUNTIME_DIRECTORY, name), 131072),
-        ),
-      );
+      const settled = batch
+        ? results('HELPERS', linuxClosureNames.length)
+        : await Promise.allSettled(
+            linuxClosureNames.map(
+              async (name) =>
+                await io.read(join(ROOT_RUNTIME_DIRECTORY, name), 131072),
+            ),
+          );
       const observed: Record<string, string> = {};
-      for (const [index, result] of results.entries()) {
+      for (const [index, result] of settled.entries()) {
         const name = linuxClosureNames[index];
         if (!name || result.status !== 'fulfilled') return rootHelperFailure();
         observed[name] = rootBytesSha256(result.value);
