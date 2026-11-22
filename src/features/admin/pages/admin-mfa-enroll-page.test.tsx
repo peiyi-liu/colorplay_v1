@@ -136,7 +136,7 @@ describe('AdminMfaEnrollPage', () => {
     const retry = screen.getByRole('button', {
       name: '重新載入驗證器設定',
     });
-    expect(retry).toHaveFocus();
+    await waitFor(() => expect(retry).toHaveFocus());
     await user.click(retry);
     expect(await screen.findByTestId('totp-secret')).toBeInTheDocument();
   });
@@ -159,7 +159,7 @@ describe('AdminMfaEnrollPage', () => {
     expect(
       await screen.findByText('發生非預期的錯誤，請稍後再試或聯絡負責人。'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('驗證碼')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('驗證碼')).toHaveFocus());
     expect(screen.getByRole('button', { name: '完成綁定' })).toBeEnabled();
   });
 
