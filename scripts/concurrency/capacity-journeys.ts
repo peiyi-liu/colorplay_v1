@@ -1,3 +1,4 @@
+import { createCapacityNodeOperationDiagnostics } from './capacity-node-operation-diagnostics';
 import { createCapacityOperationTimingDiagnostics } from './capacity-operation-timing-diagnostics';
 import { createCapacityReviewReadinessObservation } from './capacity-review-readiness-observation';
 import { createCapacityColdNetworkObserver } from './capacity-cold-network-observer';
@@ -91,6 +92,10 @@ export const createCapacityJourneys = (
           actorsExpected: leg.actors,
         })
       : undefined;
+  const nodeDiagnostics =
+    leg.mode === 'NODE_PROTOCOL'
+      ? createCapacityNodeOperationDiagnostics(scope, leg.legId, leg.actors)
+      : null;
   const gameDiagnostics = createCapacityGameDiagnostics();
   const reviewReadiness =
     leg.mode === 'NATIVE_BROWSER'
@@ -162,6 +167,14 @@ export const createCapacityJourneys = (
       nextId,
       {
         businessActive: () => business > 0,
+        ...(nodeDiagnostics
+          ? {
+              onPhysicalObservation: nodeDiagnostics.producer(
+                index,
+                identity.alias === 'R1',
+              ),
+            }
+          : {}),
         ...(onLoginRequest ? { onLoginRequest } : {}),
       },
     );
@@ -188,7 +201,9 @@ export const createCapacityJourneys = (
     },
     ...(generator
       ? { passiveLoop: generator.interval, passiveHealth: generator.health }
-      : {}),
+      : nodeDiagnostics
+        ? { passiveLoop: nodeDiagnostics.interval }
+        : {}),
     ...(diagnostics ? { diagnostics } : {}),
   });
   const browser = {
@@ -529,6 +544,7 @@ export const createCapacityJourneys = (
         }
         const outside = createClient(outsiderIdentity, 0);
         await outside.login();
+        nodeDiagnostics?.stage('GAME');
         await runCapacityGameLoad({
           scope,
           actors: gameActors,
@@ -549,6 +565,7 @@ export const createCapacityJourneys = (
           ...(reviewReadiness ? { reviewReadiness } : {}),
         });
         check();
+        nodeDiagnostics?.stage('LIVE');
         const live = await runCapacityLiveGame(
           scope,
           gameActors,
@@ -559,6 +576,7 @@ export const createCapacityJourneys = (
           liveQuestionObservation,
         );
         outsider = live.outsiderDenied;
+        nodeDiagnostics?.stage('COMPLETE');
       }
       return {
         completed: Array.from({ length: leg.actors }, (_, i) => i),
@@ -576,6 +594,7 @@ export const createCapacityJourneys = (
       generatorEmit(generator?.observe, 'STOP', 'ENTERED');
       try {
         stopping = true;
+        nodeDiagnostics?.stage('CLOSING');
         coldNetwork?.stopAdmission('EARLY_STOP');
         liveQuestionObservation.stopAccepting();
         reviewReadiness?.stopAccepting();
@@ -632,6 +651,7 @@ export const createCapacityJourneys = (
         originalFailed = false;
         return health;
       } finally {
+        await nodeDiagnostics?.finish(runtime.journal, !originalFailed);
         try {
           await native?.finishTransportDiagnostics(runtime.journal);
         } catch {

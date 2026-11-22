@@ -1,7 +1,13 @@
+import {
+  readNodeKong,
+  unavailableNodeKong,
+  type NodeKongTiming,
+} from './capacity-node-operation-diagnostics';
 import { sha256 } from './local-runtime';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createClient } from '@supabase/supabase-js';
+import { z } from 'zod';
 import type { Database } from '../../src/types/database';
 import { createBoundedFetch } from '../../src/lib/supabase/browser-client';
 import { createAuthRepository } from '../../src/features/auth/api/auth-repository';
@@ -27,6 +33,8 @@ export interface CapacityPhysicalAttempt {
 export interface CapacityPhysicalObservation {
   actorIndex: number;
   ordinal: number;
+  measurementOrdinal: number | null;
+  kong: NodeKongTiming;
   phase: 'SEND' | 'HEADERS' | 'BODY_END' | 'FAILED';
   endpoint:
     | 'PUBLISHED_CONTENT'
@@ -72,6 +80,15 @@ export const createCapacityProtocolActor = (
     options,
   );
 };
+const localDiagnosticClients = new WeakMap<object, number>();
+// Fixed-origin client provenance only; neither Auth nor capacity authority.
+export const isLocalDiagnosticProtocolClient = (
+  client: unknown,
+  actorIndex: number,
+): boolean =>
+  typeof client === 'object' &&
+  client !== null &&
+  localDiagnosticClients.get(client) === actorIndex;
 // Root-only diagnostic configuration. This does not construct any CapacityScope.
 export const createLocalDiagnosticProtocolActor = (
   anonKey: string,
@@ -85,12 +102,14 @@ export const createLocalDiagnosticProtocolActor = (
     !anonKey ||
     !Number.isSafeInteger(actorIndex) ||
     actorIndex < 0 ||
-    actorIndex > 59 ||
+    actorIndex > 60 ||
     !identity.userId ||
-    identity.role !== (actorIndex === 0 ? 'teacher' : 'student')
+    identity.role !== (actorIndex === 0 ? 'teacher' : 'student') ||
+    (actorIndex === 60 &&
+      (identity.alias !== 'R1' || !z.uuid().safeParse(identity.userId).success))
   )
     return capacityFailure();
-  return buildProtocolActor(
+  const actor = buildProtocolActor(
     'http://127.0.0.1:58321',
     'local-diagnostic-none',
     anonKey,
@@ -100,6 +119,8 @@ export const createLocalDiagnosticProtocolActor = (
     nextId,
     options,
   );
+  localDiagnosticClients.set(actor.client, actorIndex);
+  return actor;
 };
 const buildProtocolActor = (
   supabaseUrl: CapacityScope['supabaseUrl'],
@@ -118,8 +139,10 @@ const buildProtocolActor = (
     combined = AbortSignal.any([signal, controller.signal]);
   let active: {
       operation: CapacityOperation;
+      measurementOrdinal: number;
       attempts: CapacityPhysicalAttempt[];
     } | null = null,
+    measurementOrdinal = 0,
     physicalRequests = 0,
     closed = false;
   const pending = new Set<Promise<Response>>();
@@ -164,6 +187,9 @@ const buildProtocolActor = (
       const row: CapacityPhysicalObservation = {
         actorIndex,
         ordinal: physicalRequests,
+        measurementOrdinal:
+          active?.operation === op ? active.measurementOrdinal : null,
+        kong: unavailableNodeKong(),
         phase: 'SEND',
         endpoint: op
           ? (op.toUpperCase() as CapacityPhysicalObservation['endpoint'])
@@ -188,6 +214,13 @@ const buildProtocolActor = (
             ...(init?.signal ? [init.signal] : []),
           ]),
         });
+        if (options.onPhysicalObservation) {
+          try {
+            row.kong = readNodeKong(response.headers);
+          } catch {
+            /* Passive only. */
+          }
+        }
         row.phase = 'HEADERS';
         row.headersAtMs = options.onPhysicalObservation ? now() : null;
         row.status = response.status;
@@ -270,7 +303,11 @@ const buildProtocolActor = (
       replayOf: string | null = null,
     ): Promise<T> => {
       if (closed || aborted() || active) return capacityFailure();
-      const window = { operation, attempts: [] as CapacityPhysicalAttempt[] };
+      const window = {
+        operation,
+        measurementOrdinal: ++measurementOrdinal,
+        attempts: [] as CapacityPhysicalAttempt[],
+      };
       active = window;
       const during = options.businessActive?.() ?? false;
       let outcome: 'success' | 'error' = 'success';

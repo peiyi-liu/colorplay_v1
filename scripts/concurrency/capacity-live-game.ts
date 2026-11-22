@@ -54,6 +54,25 @@ export const runCapacityLiveGame = async (
   journal: PrivateJournal,
   signal: AbortSignal,
   questionObservation?: CapacityLiveQuestionObservation,
+) =>
+  runCapacityLiveGameCore(
+    scope,
+    actors,
+    outsider,
+    classroomId,
+    journal,
+    signal,
+    questionObservation,
+  );
+// Shared algorithm data only; callers retain their own admission boundary.
+export const runCapacityLiveGameCore = async (
+  input: { planId: string; supabaseUrl: string },
+  actors: readonly CapacityGameActor[],
+  outsider: CapacityGameActor,
+  classroomId: string,
+  journal: PrivateJournal,
+  signal: AbortSignal,
+  questionObservation?: CapacityLiveQuestionObservation,
 ) => {
   const host = actors[0];
   if (!host || actors.length < 3 || actors.length > 60)
@@ -175,7 +194,7 @@ export const runCapacityLiveGame = async (
     } else {
       main.enter('CREATE_ACTIVITY');
       const activity = await repository.createActivity({
-        title: `容量 ${scope.planId}`,
+        title: `容量 ${input.planId}`,
         quizTemplateId: selected.quizTemplateId,
         sectionId: selected.sectionId,
         questionTimeLimitSeconds: 20,
@@ -380,7 +399,7 @@ export const runCapacityLiveGame = async (
                 trace.enter('ANSWER_RESPONSE', position);
                 const response = a.page.waitForResponse(
                   (r) =>
-                    new URL(r.url()).origin === scope.supabaseUrl &&
+                    new URL(r.url()).origin === input.supabaseUrl &&
                     new URL(r.url()).pathname ===
                       '/rest/v1/rpc/submit_live_answer' &&
                     r.request().method() === 'POST',

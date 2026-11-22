@@ -1,3 +1,4 @@
+import { syntheticSecrets } from './helpers/whole-site-functional';
 import { syntheticLinuxRuntime } from './helpers/whole-site-linux-runtime';
 import { linuxScopeHelperNames } from '../../scripts/concurrency/root-helper-contracts';
 import { sha256 } from '../../scripts/concurrency/local-runtime';
@@ -15,7 +16,10 @@ const required = <T>(value: T | null | undefined): T => {
   return value;
 };
 
-const fixture = async (linux = false) => {
+const fixture = async (
+  linux = false,
+  legId = 'backend_game-node_protocol-3',
+) => {
   const f = await capacityFixture(),
     profile = linux
       ? syntheticLinuxRuntime(f.input.databaseIdentitySha256)
@@ -50,9 +54,7 @@ const fixture = async (linux = false) => {
       },
     ),
     manifest = createCapacityManifest(scope),
-    leg = required(
-      manifest.legs.find((l) => l.legId === 'backend_game-node_protocol-3'),
-    );
+    leg = required(manifest.legs.find((l) => l.legId === legId));
   const actors = leg.members.map((alias, index) => ({
     alias,
     userId: randomUUID(),
@@ -64,16 +66,19 @@ const fixture = async (linux = false) => {
   }));
   const runtime = {
     scope,
+    anonKey: syntheticSecrets.anonKey,
     manifest,
     leg,
     privatePlan: { actors },
     subjects: vi.fn(async () => {
       await Promise.resolve();
       return {
+        databaseIdentitySha256: scope.databaseIdentitySha256,
+        readOnlyProofSha256: '0'.repeat(64),
         subjects: actors.map((a) => ({
           alias: a.alias,
           userId: a.userId,
-          role: 'admin',
+          role: leg.actors === 60 ? a.role : 'admin',
           loginAccount: a.account,
           classroomId: null,
         })),
@@ -578,5 +583,74 @@ it('actual caller attaches before physical entry and closes cohort admission onl
     write.mock.calls.filter(
       ([name]) => name === 'cold-entry-network-diagnostics',
     ),
+  ).toHaveLength(1);
+});
+
+import * as protocol from '../../scripts/concurrency/capacity-protocol';
+import * as collection from '../../scripts/concurrency/capacity-collector';
+it('actual Node60 journey retains physical rows after early failure and writes once after owned close', async () => {
+  const f = await fixture(true, 'backend_game-node_protocol-60');
+  f.runtime.privatePlan.actors.push({
+    ...required(f.runtime.privatePlan.actors[1]),
+    alias: 'R1',
+    account: 'outsider',
+  });
+  vi.spyOn(classroomRecords, 'readCapacityPlanRecord').mockResolvedValue({
+    classroomId: randomUUID(),
+    ownerId: randomUUID(),
+    cohortSize: 60,
+    joinCode: 'ABCD-EFGH',
+  });
+  vi.spyOn(collection, 'createCapacityCollector').mockReturnValue({
+    start: () => Promise.resolve(),
+    stop: () => Promise.resolve({ mode: 'NODE_PROTOCOL' }),
+    pending: () => 0,
+  } as unknown as ReturnType<typeof collection.createCapacityCollector>);
+  const original = protocol.createCapacityProtocolActor;
+  vi.spyOn(protocol, 'createCapacityProtocolActor').mockImplementation(
+    (...args) =>
+      Object.assign(original(...args), {
+        login: () =>
+          Promise.resolve(args[6]?.onLoginRequest?.(performance.now())),
+      }),
+  );
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json([]));
+  const write = vi.fn<CapacityRuntime['journal']['write']>(() =>
+    Promise.resolve(),
+  );
+  f.runtime.journal.write = write;
+  const journey = createCapacityJourneys(
+    f.runtime,
+    f.signal.signal,
+    () => undefined,
+  );
+  await expect(journey.run()).rejects.toThrow();
+  await journey.stop();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledWith(
+    'node-protocol-diagnostics',
+    expect.objectContaining({
+      collection: 'PARTIAL',
+      resourcesClosed: true,
+      producers: expect.arrayContaining([
+        expect.objectContaining({
+          actorIndex: 1,
+          role: 'ACTIVE',
+          attempts: [
+            expect.objectContaining({
+              phase: 'BODY_END',
+              endpoint: 'PUBLISHED_CONTENT',
+              measurementOrdinal: 1,
+              status: 200,
+            }),
+          ],
+        }),
+      ]) as unknown,
+    }),
+  );
+  expect(
+    write.mock.calls.filter(([name]) => name === 'node-protocol-diagnostics'),
   ).toHaveLength(1);
 });

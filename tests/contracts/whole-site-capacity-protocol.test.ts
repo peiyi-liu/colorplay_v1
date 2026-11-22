@@ -6,6 +6,7 @@ import { parseCapacityScope } from '../../scripts/concurrency/capacity-scope';
 import {
   createCapacityProtocolActor,
   createLocalDiagnosticProtocolActor,
+  type CapacityPhysicalObservation,
 } from '../../scripts/concurrency/capacity-protocol';
 const required = <T>(value: T | null | undefined): T => {
   if (value === null || value === undefined)
@@ -74,6 +75,7 @@ describe('capacity protocol physical HTTP boundary', () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     let calls = 0;
+    const physical: Readonly<CapacityPhysicalObservation>[] = [];
     const f = await fixture(
       async () => {
         await Promise.resolve();
@@ -84,6 +86,11 @@ describe('capacity protocol physical HTTP boundary', () => {
         );
       },
       () => Date.now(),
+      {
+        onPhysicalObservation: (row: Readonly<CapacityPhysicalObservation>) => {
+          physical.push(row);
+        },
+      },
     );
     const measured = f.actor.measure(
       'published_content',
@@ -98,6 +105,11 @@ describe('capacity protocol physical HTTP boundary', () => {
     await vi.runAllTimersAsync();
     await measured;
     expect(calls).toBe(3);
+    expect(physical.filter((row) => row.phase === 'BODY_END')).toMatchObject([
+      { ordinal: 1, measurementOrdinal: 1 },
+      { ordinal: 2, measurementOrdinal: 1 },
+      { ordinal: 3, measurementOrdinal: 1 },
+    ]);
     expect(f.actor.samples()[0]?.attempts).toHaveLength(3);
     expect(f.actor.samples()[0]?.status).toBe('success');
     expect(
@@ -228,4 +240,84 @@ it('diagnostic factory never admits a copied scope and confines real fetches to 
   await actor.client.rpc('get_student_chapter_map');
   expect(physical).toBe(1);
   await f.actor.close();
+});
+
+it('passive callbacks preserve transport arguments, callback this/args/Promise and original samples while explicitly joining measurements', async () => {
+  const original = new Error('ORIGINAL_ACTION'),
+    optional = new Error('OPTIONAL_SINK');
+  const settled = Promise.resolve();
+  const results: unknown[] = [];
+  for (const mode of ['absent', 'record', 'throw'] as const) {
+    let at = 10;
+    const transport = vi.fn<typeof fetch>((input, init) => {
+      expect(
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url,
+      ).toContain('/rpc/get_student_chapter_map');
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBe('{}');
+      expect(new Headers(init?.headers).get('authorization')).toBe(
+        'Bearer ' + syntheticSecrets.anonKey,
+      );
+      at = 20;
+      return Promise.resolve(
+        Response.json([], { headers: { 'x-kong-upstream-latency': '1.25' } }),
+      );
+    });
+    const callback = vi.fn(function (this: unknown, ...args: unknown[]) {
+      expect(this).toMatchObject({ transport });
+      expect(args).toHaveLength(1);
+      if (mode === 'throw') throw optional;
+      return settled;
+    });
+    const f = await fixture(
+      transport,
+      () => at,
+      mode === 'absent' ? {} : { onPhysicalObservation: callback },
+    );
+    await f.actor.measure(
+      'published_content',
+      'cold',
+      async () => await f.actor.client.rpc('get_student_chapter_map'),
+      false,
+    );
+    results.push(f.actor.samples());
+    if (mode === 'record') {
+      expect(
+        callback.mock.results.every(
+          (r) => r.type === 'return' && r.value === settled,
+        ),
+      ).toBe(true);
+      expect(callback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          measurementOrdinal: 1,
+          ordinal: 1,
+          phase: 'BODY_END',
+          kong: expect.objectContaining({ upstreamMs: 1.25 }) as unknown,
+        }),
+      );
+    }
+    if (mode === 'throw') {
+      expect(f.actor.physicalObservationAvailable()).toBe(false);
+      expect(
+        callback.mock.results.some(
+          (r) => r.type === 'throw' && r.value === optional,
+        ),
+      ).toBe(true);
+    }
+    // The original caller's synchronous throw object is still passed untouched.
+    await expect(
+      f.actor.measure('leaderboard', 'cold', () => {
+        throw original;
+      }),
+    ).rejects.toThrow('CAPACITY_EVIDENCE_INVALID');
+    expect(original.message).toBe('ORIGINAL_ACTION');
+    expect(transport).toHaveBeenCalledTimes(1);
+    await f.actor.close();
+  }
+  expect(results[1]).toEqual(results[0]);
+  expect(results[2]).toEqual(results[0]);
 });
