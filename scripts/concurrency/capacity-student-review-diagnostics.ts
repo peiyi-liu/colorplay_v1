@@ -1,3 +1,7 @@
+import {
+  reviewCountWitnessSchema,
+  type ReviewCountWitness,
+} from '../../src/features/learning/lib/review-readiness-diagnostics';
 import { performance } from 'node:perf_hooks';
 import { types } from 'node:util';
 
@@ -50,7 +54,7 @@ export interface ReviewObservation extends ReviewContext {
   phase: ReviewPhase;
   state: ReviewState;
   errorClass?: ReviewError;
-  matcher?: { collection: 'UNOBSERVED'; actual: null; expected: null };
+  matcher?: ReviewCountWitness;
 }
 export type ReviewObserver = (event: ReviewObservation) => void;
 const errorClass = (error: unknown): ReviewError => {
@@ -77,6 +81,7 @@ export const createReviewTrace = (
     state: ReviewState,
     detail: ReviewContext = {},
     error?: unknown,
+    matcher?: ReviewCountWitness,
   ) => {
     if (!phase) return;
     try {
@@ -88,7 +93,7 @@ export const createReviewTrace = (
         errorClass: state === 'FAILED' ? errorClass(error) : 'NONE',
         ...(state === 'FAILED' && phase === 'SECTION_COUNT'
           ? {
-              matcher: {
+              matcher: matcher ?? {
                 collection: 'UNOBSERVED' as const,
                 actual: null,
                 expected: null,
@@ -110,8 +115,8 @@ export const createReviewTrace = (
       emit('RETURNED', detail);
       phase = undefined;
     },
-    failed: (error: unknown) => {
-      emit('FAILED', {}, error);
+    failed: (error: unknown, matcher?: ReviewCountWitness) => {
+      emit('FAILED', {}, error, matcher);
       phase = undefined;
     },
   };
@@ -182,16 +187,9 @@ const safe = (value: unknown): ReviewObservation | undefined => {
     return;
   if (data.matched !== undefined && typeof data.matched !== 'boolean') return;
   if (data.matcher !== undefined) {
-    const m = object(data.matcher);
-    if (
-      !m ||
-      Object.keys(m).length !== 3 ||
-      m.collection !== 'UNOBSERVED' ||
-      m.actual !== null ||
-      m.expected !== null
-    )
-      return;
-    data.matcher = { collection: 'UNOBSERVED', actual: null, expected: null };
+    const parsed = reviewCountWitnessSchema.safeParse(object(data.matcher));
+    if (!parsed.success) return;
+    data.matcher = parsed.data;
   }
   return data as unknown as ReviewObservation;
 };

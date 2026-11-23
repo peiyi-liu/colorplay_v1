@@ -1,11 +1,12 @@
 import { performance } from 'node:perf_hooks';
+import { createReviewReadinessFailureRead } from './capacity-review-readiness-failure';
 import { types } from 'node:util';
 import type { Frame, Page, Request, Response } from '@playwright/test';
 import {
   reviewReadinessViewSchema,
   reviewTransportCounts as counts,
   capacityReviewReadinessSchema,
-  readReviewReadinessView,
+  reviewCountWitnessSchema,
 } from '../../src/features/learning/lib/review-readiness-diagnostics';
 export { readReviewReadinessView } from '../../src/features/learning/lib/review-readiness-diagnostics';
 import { REVIEW_MANIFEST } from '../../tests/fixtures/review-manifest.generated';
@@ -138,22 +139,16 @@ export const createCapacityReviewReadinessObservation = (
     sequence: number;
     atNodeMs: number;
     sectionOrdinal: number | null;
-    matcher: { collection: 'UNOBSERVED'; actual: null; expected: null };
+    matcher: NonNullable<ReviewObservation['matcher']>;
     httpAtFailure: Record<Family, ReturnType<typeof counts>>;
     reviewStartedAtNodeMs: number | null;
   } | null = null;
-  let ui: {
-    collection: 'UNOBSERVED' | 'OBSERVED' | 'UNAVAILABLE';
-    beforeNodeMs: number | null;
-    afterNodeMs: number | null;
-    view: ReturnType<typeof parseReviewReadinessView>;
-  } = {
-    collection: 'UNOBSERVED',
-    beforeNodeMs: null,
-    afterNodeMs: null,
-    view: null,
-  };
-  let deadline = 0;
+  const failureRead = createReviewReadinessFailureRead(
+    signal,
+    tasks,
+    () => sealed,
+    parseReviewReadinessView,
+  );
   let snapshot: ReturnType<typeof project> | undefined;
   const safe = (action: () => void) => {
     if (sealed) return;
@@ -349,72 +344,30 @@ export const createCapacityReviewReadinessObservation = (
         sectionOrdinal: observed.sectionOrdinal ?? null,
         httpAtFailure: structuredClone(actor.http),
         reviewStartedAtNodeMs: actor.reviewStartedAtNodeMs,
-        matcher: { collection: 'UNOBSERVED', actual: null, expected: null },
+        matcher: reviewCountWitnessSchema.parse(
+          observed.matcher ?? {
+            collection: 'UNOBSERVED',
+            actual: null,
+            expected: null,
+          },
+        ),
       };
-      deadline = performance.now() + 200;
-      ui = {
-        collection: 'UNAVAILABLE',
-        beforeNodeMs: performance.now(),
-        afterNodeMs: null,
-        view: null,
-      };
-      const target = REVIEW_MANIFEST.filter(
-        (row) => row.chapterCode === 'chapter-3',
-      )[observed.sectionOrdinal ?? -1];
-      if (
-        !target ||
-        actor.page.isClosed() ||
-        new URL(actor.page.url()).origin !== scope.appUrl
-      )
-        return;
-      const generation = actor.generation,
-        renderEpoch = actor.renderEpoch;
-      let read: Promise<unknown>;
-      try {
-        read = actor.page.evaluate(readReviewReadinessView, target.sectionKey);
-      } catch {
-        return;
-      }
-      const task = read.then(
-        (value) => {
-          if (sealed) return;
-          ui.afterNodeMs = performance.now();
-          if (generation !== actor.generation) return;
-          const view = parseReviewReadinessView(value, renderEpoch);
-          if (view) {
-            ui.collection = 'OBSERVED';
-            ui.view = view;
-          }
-        },
-        () => {
-          if (!sealed) ui.afterNodeMs = performance.now();
-        },
-      );
-      tasks.add(task);
-      void task.then(
-        () => tasks.delete(task),
-        () => tasks.delete(task),
+      failureRead.start(
+        actor,
+        () =>
+          REVIEW_MANIFEST.filter((row) => row.chapterCode === 'chapter-3')[
+            observed.sectionOrdinal ?? -1
+          ],
+        scope.appUrl,
       );
     });
   };
   const stopAccepting = () => {
     accepting = false;
   };
-  const beforeClose = async () => {
+  const beforeClose = () => {
     accepting = false;
-    const remaining = Math.max(0, deadline - performance.now());
-    if (!tasks.size || !remaining) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        Promise.allSettled([...tasks]),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, remaining);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+    return failureRead.beforeClose();
   };
   const project = (closed = false) => ({
     schemaVersion: 1,
@@ -432,7 +385,7 @@ export const createCapacityReviewReadinessObservation = (
     pendingAtSeal: tasks.size,
     overflow,
     failure,
-    ui,
+    ui: failureRead.snapshot(),
     actors: [...actors].map(([actorIndex, state]) => ({
       actorIndex,
       http: state.http,
@@ -464,6 +417,9 @@ export const createCapacityReviewReadinessObservation = (
         failure: null,
         ui: {
           collection: 'UNAVAILABLE',
+          outcome: 'VIEW_INVALID',
+          signalAborted: signal.aborted,
+          pageClosed: null,
           beforeNodeMs: null,
           afterNodeMs: null,
           view: null,

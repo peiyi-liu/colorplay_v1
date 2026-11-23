@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { reviewCardCountWitness } from './review-card-count-witness';
 
 import type { ReviewSubtopicContent } from '../../fixtures/review-manifest.generated';
 import {
@@ -61,7 +62,7 @@ export async function selectReviewSubtopic(
       await expect(button).toHaveCount(1);
       trace.returned();
     } catch (error) {
-      trace.failed(error);
+      trace.failed(error, reviewCardCountWitness(error));
       // eslint-disable-next-line preserve-caught-error -- Keep the original fixed sentinel without a raw locator cause.
       throw new Error('LEARNING_EXPERIENCE_SUBTOPIC_BUTTON_NOT_UNIQUE');
     }

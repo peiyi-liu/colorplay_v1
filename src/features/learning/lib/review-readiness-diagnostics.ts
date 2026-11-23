@@ -322,6 +322,41 @@ const event = z.strictObject({
   kind: z.enum(['REQUEST', 'RESPONSE', 'FAILED']),
   atNodeMs: stamp,
 });
+export const reviewCountWitnessSchema = z.union([
+  z.strictObject({
+    collection: z.literal('OBSERVED'),
+    kind: z.literal('TO_HAVE_COUNT'),
+    actual: integer,
+    expected: z.literal(1),
+    reason: z.literal('NONE'),
+  }),
+  z.strictObject({
+    collection: z.literal('UNOBSERVED'),
+    actual: z.null(),
+    expected: z.null(),
+    kind: z.null().optional(),
+    reason: z
+      .enum([
+        'NO_MATCHER_RESULT',
+        'UNSAFE_SHAPE',
+        'WRONG_MATCHER',
+        'INVALID_COUNT',
+      ])
+      .optional(),
+  }),
+]);
+export type ReviewCountWitness = z.infer<typeof reviewCountWitnessSchema>;
+export const reviewUiOutcomeSchema = z.enum([
+  'UNOBSERVED',
+  'PRECHECK_REJECTED',
+  'SYNC_THROW',
+  'ASYNC_REJECTED',
+  'GENERATION_CHANGED',
+  'VIEW_INVALID',
+  'OBSERVED',
+  'PENDING_AT_SEAL',
+]);
+
 export const capacityReviewReadinessSchema = z.strictObject({
   schemaVersion: z.literal(1),
   authority: z.literal('NON_AUTHORITY'),
@@ -337,17 +372,16 @@ export const capacityReviewReadinessSchema = z.strictObject({
       sequence: integer,
       atNodeMs: stamp,
       sectionOrdinal: integer.nullable(),
-      matcher: z.strictObject({
-        collection: z.literal('UNOBSERVED'),
-        actual: z.null(),
-        expected: z.null(),
-      }),
+      matcher: reviewCountWitnessSchema,
       httpAtFailure: transport,
       reviewStartedAtNodeMs: stamp.nullable(),
     })
     .nullable(),
   ui: z.strictObject({
     collection: z.enum(['UNOBSERVED', 'OBSERVED', 'UNAVAILABLE']),
+    outcome: reviewUiOutcomeSchema,
+    signalAborted: z.boolean().nullable(),
+    pageClosed: z.boolean().nullable(),
     beforeNodeMs: stamp.nullable(),
     afterNodeMs: stamp.nullable(),
     view: reviewReadinessViewSchema.nullable(),

@@ -163,9 +163,309 @@ it('true Native abort closes independently of the diagnostic opportunity and can
     runtime.snapshot().resourcesClosed,
   );
   expect(owner.snapshot()).toMatchObject({
-    ui: { collection: 'UNAVAILABLE' },
+    ui: {
+      collection: 'UNAVAILABLE',
+      outcome: 'ASYNC_REJECTED',
+      signalAborted: true,
+    },
     drained: true,
     pendingAtSeal: 0,
     closed: true,
   });
+});
+
+import { selectReviewSubtopic } from '../e2e/helpers/review-card-walk';
+import type { ReviewObservation } from '../../scripts/concurrency/capacity-student-review-diagnostics';
+
+it.each([0, 2])(
+  'the original count caller preserves count %i before its unchanged sentinel',
+  async (actual) => {
+    const events: ReviewObservation[] = [];
+    const locator = {
+      _apiName: 'Locator',
+      _expect: vi.fn(() =>
+        Promise.resolve({
+          matches: false,
+          received: { value: actual },
+          log: [],
+          timedOut: true,
+        }),
+      ),
+      toString: () => 'synthetic-private-locator',
+    };
+    const page = {
+      getByRole: () => ({ getByRole: () => locator }),
+    } as unknown as import('@playwright/test').Page;
+    await expect(
+      selectReviewSubtopic(page, '3-1', (event) => events.push(event)),
+    ).rejects.toThrow('LEARNING_EXPERIENCE_SUBTOPIC_BUTTON_NOT_UNIQUE');
+    expect(locator._expect).toHaveBeenCalledTimes(1);
+    expect(
+      events.find(
+        (event) => event.phase === 'SECTION_COUNT' && event.state === 'FAILED',
+      )?.matcher,
+    ).toMatchObject({
+      collection: 'OBSERVED',
+      kind: 'TO_HAVE_COUNT',
+      actual,
+      expected: 1,
+    });
+  },
+);
+
+import { reviewCardCountWitness } from '../e2e/helpers/review-card-count-witness';
+import { createStudentReviewDiagnostics } from '../../scripts/concurrency/capacity-student-review-diagnostics';
+
+it.each(['NO_RECEIVED', 'PAGE_CLOSED'])(
+  'the real matcher caller keeps %s unavailable and the sentinel unchanged',
+  async (kind) => {
+    const events: ReviewObservation[] = [];
+    const locator = {
+      _apiName: 'Locator',
+      _expect: vi.fn(() =>
+        kind === 'PAGE_CLOSED'
+          ? Promise.reject(new Error('synthetic-private-page-closed'))
+          : Promise.resolve({
+              matches: false,
+              received: undefined,
+              log: [],
+              timedOut: true,
+            }),
+      ),
+      toString: () => 'synthetic-private-locator',
+    };
+    const page = {
+      getByRole: () => ({ getByRole: () => locator }),
+    } as unknown as import('@playwright/test').Page;
+    await expect(
+      selectReviewSubtopic(page, '3-1', (event) => events.push(event)),
+    ).rejects.toThrow('LEARNING_EXPERIENCE_SUBTOPIC_BUTTON_NOT_UNIQUE');
+    expect(locator._expect).toHaveBeenCalledTimes(1);
+    const witness = events.find(
+      (event) => event.phase === 'SECTION_COUNT' && event.state === 'FAILED',
+    )?.matcher;
+    expect(witness).toMatchObject({
+      collection: 'UNOBSERVED',
+      actual: null,
+      expected: null,
+      reason: kind === 'PAGE_CLOSED' ? 'NO_MATCHER_RESULT' : 'INVALID_COUNT',
+    });
+    expect(JSON.stringify(events)).not.toMatch(
+      /synthetic-private|message|stack|locator/u,
+    );
+  },
+);
+
+it('the witness reads only named data descriptors, rejecting proxy/getter/invalid shapes without exposing errors', () => {
+  const getter = vi.fn(() => {
+    throw Error('synthetic-private');
+  });
+  const result = { name: 'toHaveCount', pass: false, actual: 2, expected: 1 };
+  const error = Object.defineProperties(new Error('synthetic-private'), {
+    matcherResult: { value: result },
+    token: { get: getter },
+  });
+  Object.defineProperty(result, 'payload', { get: getter });
+  expect(reviewCardCountWitness(error)).toMatchObject({
+    collection: 'OBSERVED',
+    actual: 2,
+  });
+  const diagnostic = createStudentReviewDiagnostics(1);
+  diagnostic.observe({
+    phase: 'SECTION_COUNT',
+    state: 'FAILED',
+    matcher: reviewCardCountWitness(error),
+  });
+  const recorded = diagnostic.seal();
+  expect(recorded).toMatchObject({
+    collection: 'OBSERVED',
+    firstFailure: {
+      matcher: { collection: 'OBSERVED', actual: 2, expected: 1 },
+    },
+  });
+  expect(JSON.stringify(recorded)).not.toContain('synthetic-private');
+  const getMatcher = Object.defineProperty({}, 'matcherResult', {
+    get: getter,
+  });
+  const getActual = {
+    matcherResult: Object.defineProperty(
+      { name: 'toHaveCount', pass: false },
+      'actual',
+      { get: getter },
+    ),
+  };
+  const trap = vi.fn(() => {
+    throw Error('synthetic-private');
+  });
+  for (const value of [
+    getMatcher,
+    getActual,
+    new Proxy({}, { getOwnPropertyDescriptor: trap }),
+    { matcherResult: new Proxy({}, { getOwnPropertyDescriptor: trap }) },
+  ])
+    expect(reviewCardCountWitness(value)).toMatchObject({
+      collection: 'UNOBSERVED',
+      reason: 'UNSAFE_SHAPE',
+    });
+  expect(getter).not.toHaveBeenCalled();
+  expect(trap).not.toHaveBeenCalled();
+  for (const actual of [-1, NaN, Infinity, 0.5, 65536, '0', null])
+    expect(
+      reviewCardCountWitness({ matcherResult: { ...result, actual } }),
+    ).toMatchObject({ reason: 'INVALID_COUNT' });
+  expect(
+    reviewCardCountWitness({ matcherResult: { ...result, expected: 2 } }),
+  ).toMatchObject({ reason: 'INVALID_COUNT' });
+  expect(
+    reviewCardCountWitness({
+      matcherResult: { ...result, name: 'toHaveText' },
+    }),
+  ).toMatchObject({ reason: 'WRONG_MATCHER' });
+  expect(
+    reviewCardCountWitness({ matcherResult: { ...result, pass: true } }),
+  ).toMatchObject({ reason: 'WRONG_MATCHER' });
+});
+
+it('optional observers cannot change the original caller sentinel or cause extra locator commands', async () => {
+  const locator = {
+    _apiName: 'Locator',
+    _expect: vi.fn(() =>
+      Promise.resolve({
+        matches: false,
+        received: { value: 0 },
+        log: [],
+        timedOut: true,
+      }),
+    ),
+    toString: () => 'private',
+  };
+  const page = {
+    getByRole: () => ({ getByRole: () => locator }),
+  } as unknown as import('@playwright/test').Page;
+  await expect(
+    selectReviewSubtopic(page, '3-1', () => {
+      throw Error('diagnostic-only');
+    }),
+  ).rejects.toThrow('LEARNING_EXPERIENCE_SUBTOPIC_BUTTON_NOT_UNIQUE');
+  expect(locator._expect).toHaveBeenCalledTimes(1);
+  expect(locator._expect.mock.calls[0]).toMatchObject([
+    'to.have.count',
+    { expectedNumber: 1, timeout: 5000, isNot: false },
+  ]);
+});
+
+const safeView = () => ({
+  route: 'CHAPTER',
+  slot: null,
+  navCount: 0,
+  targetCount: 0,
+  targetVisible: false,
+  loading: true,
+  error: false,
+  locked: false,
+  preparing: false,
+  reader: false,
+});
+const failureFixture = (evaluate: () => Promise<unknown>, closed = false) => {
+  const controller = new AbortController();
+  const page = Object.assign(new EventEmitter(), {
+    url: () =>
+      'http://127.0.0.1:58373/app/chapters/00000000-0000-0000-0000-000000000003',
+    isClosed: () => closed,
+    evaluate: vi.fn(evaluate),
+  });
+  const owner = createCapacityReviewReadinessObservation(
+    { appUrl: 'http://127.0.0.1:58373', supabaseUrl: 'http://127.0.0.1:58321' },
+    controller.signal,
+  );
+  owner.register({
+    actorIndex: 1,
+    page: page as unknown as import('@playwright/test').Page,
+  });
+  const write = vi.fn(() => Promise.resolve());
+  return {
+    owner,
+    page,
+    controller,
+    write,
+    journal: { directory: 'synthetic', write },
+  };
+};
+it.each([
+  'PRECHECK_REJECTED',
+  'SYNC_THROW',
+  'ASYNC_REJECTED',
+  'VIEW_INVALID',
+  'OBSERVED',
+] as const)(
+  'the one existing UI read records %s without changing the opportunity',
+  async (outcome) => {
+    const h = failureFixture(() => {
+      if (outcome === 'SYNC_THROW') throw Error('private-evaluate');
+      if (outcome === 'ASYNC_REJECTED')
+        return Promise.reject(Error('private-evaluate'));
+      return Promise.resolve(
+        outcome === 'VIEW_INVALID' ? { payload: 'private' } : safeView(),
+      );
+    }, outcome === 'PRECHECK_REJECTED');
+    h.owner.observe(1, {
+      phase: 'SECTION_COUNT',
+      state: 'FAILED',
+      sectionOrdinal: 0,
+    });
+    await h.owner.beforeClose();
+    await h.owner.finish(h.journal, true);
+    expect(h.owner.snapshot()?.ui).toMatchObject({
+      outcome,
+      collection: outcome === 'OBSERVED' ? 'OBSERVED' : 'UNAVAILABLE',
+      signalAborted: false,
+      pageClosed: outcome === 'PRECHECK_REJECTED',
+    });
+    expect(h.page.evaluate).toHaveBeenCalledTimes(
+      outcome === 'PRECHECK_REJECTED' ? 0 : 1,
+    );
+    expect(h.write).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(h.owner.snapshot())).not.toContain('private');
+  },
+);
+it('main-frame generation changes and failed close retain separate outcomes and seal late callbacks', async () => {
+  let release!: (value: unknown) => void;
+  const h = failureFixture(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  h.owner.observe(1, {
+    phase: 'SECTION_COUNT',
+    state: 'FAILED',
+    sectionOrdinal: 0,
+  });
+  h.page.emit('framenavigated');
+  release(safeView());
+  await h.owner.beforeClose();
+  await h.owner.finish(h.journal, true);
+  expect(h.owner.snapshot()?.ui.outcome).toBe('GENERATION_CHANGED');
+  const pending = failureFixture(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  pending.owner.observe(1, {
+    phase: 'SECTION_COUNT',
+    state: 'FAILED',
+    sectionOrdinal: 0,
+  });
+  await pending.owner.finish(pending.journal, false);
+  expect(pending.owner.snapshot()).toMatchObject({
+    closed: false,
+    pendingAtSeal: 1,
+    ui: { outcome: 'PENDING_AT_SEAL' },
+  });
+  const sealed = pending.owner.snapshot();
+  release(safeView());
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(pending.owner.snapshot()).toEqual(sealed);
 });
