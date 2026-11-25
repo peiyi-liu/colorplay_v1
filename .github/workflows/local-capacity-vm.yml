@@ -1,6 +1,7 @@
 name: Local capacity on ephemeral paid VM
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - codex/local-capacity-vm-20261118
