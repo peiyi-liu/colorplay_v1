@@ -82,9 +82,9 @@
       "sha256": "024dd5533b60075d7e5c275812a9833693086a853908865f6203a5ec4521d1b1"
     },
     "linux_host_contract.py": {
-      "bytes": 3857,
+      "bytes": 4092,
       "role": "OPERATOR",
-      "sha256": "a600986a80c8c46656a3691f1f496c79718a7d5eba7f0519ecb2c6069b20ed4d"
+      "sha256": "b3c8d22b2fce6c894998feac768de8e431d329ec20c28f01537a0c89c4f948ec"
     },
     "linux_owned_process.py": {
       "bytes": 27795,
@@ -122,9 +122,9 @@
       "sha256": "0cf7264f2fcfdc8453288c04c8e1ed8be3bf1a24ef8d4f423828894a474a099b"
     },
     "pin-execution-profile.py": {
-      "bytes": 10318,
+      "bytes": 10359,
       "role": "OPERATOR",
-      "sha256": "1bab94667ee170b578c17f787b34fd642f4098958410c00f5911a1d156ef3e74"
+      "sha256": "b16486e599b26739e784750d1232a3771eb7a24ba1b2eaa8b9deca848197b078"
     },
     "prepare-capacity-leg.mjs": {
       "bytes": 10226,

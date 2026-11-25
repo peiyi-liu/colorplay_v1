@@ -12,6 +12,15 @@ describe('isolated VM workflow and Python host/provenance contract', () => {
       ),
     ).not.toThrow();
   });
+  it('runs the exact sixteen-CPU browser12G admission contract', () => {
+    expect(() =>
+      execFileSync(
+        'python3',
+        ['-B', 'tests/contracts/test_linux_vm16_browser_budget.py'],
+        { timeout: 15_000 },
+      ),
+    ).not.toThrow();
+  });
   it('uses only the unique ephemeral runner label and paid outer budget', () => {
     const text = readFileSync(
       '.github/workflows/local-capacity-vm.yml',
@@ -21,7 +30,7 @@ describe('isolated VM workflow and Python host/provenance contract', () => {
     expect(text).toContain('runs-on: colorplay-local-vm-20261118-a61f29');
     expect(text).toContain('timeout-minutes: 150');
     expect(text).toContain(
-      'COLORPLAY_LOCAL_HOST_PROFILE_KIND: LINUX_VM_12CPU_32G_BROWSER12G_V1',
+      'COLORPLAY_LOCAL_HOST_PROFILE_KIND: LINUX_VM_16CPU_32G_BROWSER12G_V1',
     );
     expect(text).toContain('persist-credentials: false');
     expect(text).toContain('capacity-linux:');

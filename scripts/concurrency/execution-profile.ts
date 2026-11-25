@@ -113,6 +113,13 @@ export const linuxExecutionProfileSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     schemaVersion: z.literal(1),
+    kind: z.literal('LINUX_VM_16CPU_32G_BROWSER12G_V1'),
+    host: paidHost,
+    identity,
+    backend,
+  }),
+  z.strictObject({
+    schemaVersion: z.literal(1),
     kind: z.literal('LINUX_VM_12CPU_32G_BROWSER12G_V1'),
     host: paid12Host,
     identity,
@@ -210,7 +217,8 @@ export const executionProfileGuards = (
   authority: ExecutionProfileAuthority,
 ) => {
   const bound = requireExecutionProfile(authority.sha256, authority);
-  return bound?.profile.kind === 'LINUX_VM_12CPU_32G_BROWSER12G_V1'
+  return bound?.profile.kind === 'LINUX_VM_12CPU_32G_BROWSER12G_V1' ||
+    bound?.profile.kind === 'LINUX_VM_16CPU_32G_BROWSER12G_V1'
     ? browser12EngineeringGuards
     : linuxEngineeringGuards;
 };

@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { syntheticLinuxRuntime } from './helpers/whole-site-linux-runtime';
-import { validateExecutionProfile } from '../../scripts/concurrency/execution-profile';
+import {
+  executionProfileGuards,
+  validateExecutionProfile,
+} from '../../scripts/concurrency/execution-profile';
 import { sha256 } from '../../scripts/concurrency/local-runtime';
 import {
   createLinuxCapacityHealth,
@@ -114,6 +117,7 @@ const versions = [
   ['LINUX_VM_16CPU_32G_V1', 16, 32, 6],
   ['LINUX_VM_12CPU_32G_V1', 12, 32, 6],
   [kind, 12, 32, 12],
+  ['LINUX_VM_16CPU_32G_BROWSER12G_V1', 16, 32, 12],
 ] as const;
 const version = (row: readonly [string, number, number, number]) => {
   const profile = fixture();
@@ -142,6 +146,34 @@ it.each(versions)(
     }
   },
 );
+it('keeps every acceptance guard identical between the approved twelve- and sixteen-CPU browser12G profiles', () => {
+  const current = version(versions[4]);
+  expect(approve(current).profile.host.logicalCpu).toBe(16);
+  const oldPlan = runHealth(fixture(), 7 * 1024 ** 3);
+  const nextPlan = runHealth(current, 7 * 1024 ** 3);
+  expect(nextPlan.authority.profile.backend).toEqual(
+    oldPlan.authority.profile.backend,
+  );
+  expect(executionProfileGuards(nextPlan.authority)).toEqual(
+    executionProfileGuards(oldPlan.authority),
+  );
+  for (const field of [
+    'cpu',
+    'affinity',
+    'quota',
+    'backend-memory',
+    'backend-cpu',
+  ] as const) {
+    const bad = structuredClone(current);
+    if (field === 'cpu') bad.host.logicalCpu = 12;
+    if (field === 'affinity') bad.host.affinityCpus[15] = 0;
+    if (field === 'quota')
+      Object.assign(bad.host, { cpuQuotaUs: 1200000, cpuPeriodUs: 100000 });
+    if (field === 'backend-memory') bad.backend.memoryMaxBytes = 12 * 1024 ** 3;
+    if (field === 'backend-cpu') bad.backend.cpuQuotaUs = 800000;
+    expect(() => approve(bad)).toThrow();
+  }
+});
 it('does not upgrade old twelve-CPU policy from hardware and rejects cross-profile summaries', () => {
   const old = version(versions[2]);
   const modern = runHealth(fixture(), 7 * 1024 ** 3);
