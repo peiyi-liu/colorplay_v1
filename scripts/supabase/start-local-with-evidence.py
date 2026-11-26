@@ -134,11 +134,64 @@ def _ready_output():
             output.write('local_start_cipher=true\n')
 
 
+def _host_resources():
+    """Numeric OS metadata only; no environment, container configuration or raw log."""
+    def bounded(path):
+        try:
+            with Path(path).open('rb') as stream:
+                raw = stream.read(16385)
+            return raw.decode('ascii') if len(raw) <= 16384 else ''
+        except (OSError, UnicodeError):
+            return ''
+
+    def numeric(raw):
+        if re.fullmatch(r'[0-9]{1,19}', raw) and int(raw) <= 2**63 - 1:
+            return int(raw)
+        return None
+
+    def filesystem(path):
+        try:
+            info = os.statvfs(path)
+            values = {'totalBytes': info.f_blocks * info.f_frsize,
+                      'availableBytes': info.f_bavail * info.f_frsize,
+                      'freeInodes': info.f_favail}
+            return values if all(type(v) is int and 0 <= v <= 2**63 - 1 for v in values.values()) else None
+        except OSError:
+            return None
+
+    memory = bounded('/proc/meminfo')
+    selected = {}
+    for name in ('MemTotal', 'MemAvailable', 'Shmem'):
+        matches = re.findall(r'^' + name + r':\s+([0-9]{1,15}) kB$', memory, re.M)
+        selected[name + 'Bytes'] = int(matches[0]) * 1024 if len(matches) == 1 else None
+    maximum = bounded('/sys/fs/cgroup/memory.max').strip()
+    events = bounded('/sys/fs/cgroup/memory.events')
+    cgroup = {'maximumBytes': numeric(maximum), 'unlimited': maximum == 'max',
+              'currentBytes': numeric(bounded('/sys/fs/cgroup/memory.current').strip())}
+    for name in ('oom', 'oom_kill'):
+        matches = re.findall(r'^' + name + r' ([0-9]{1,19})$', events, re.M)
+        cgroup[name] = numeric(matches[0]) if len(matches) == 1 else None
+    return {'schemaVersion': 1, 'authority': 'NONE', 'memory': selected,
+            'filesystems': {name: filesystem(path) for name, path in
+                            [('source', ROOT), ('temporary', '/tmp'),
+                             ('docker', '/var/lib/docker'), ('sharedMemory', '/dev/shm')]},
+            'cgroupMemory': cgroup}
+
+
+def _safe_host_resources():
+    try:
+        return _host_resources()
+    except Exception:
+        # Missing diagnostics cannot replace the original child's exit status.
+        return None
+
+
 def run_start():
     child_started = False
     streams = {name: {'bytes': 0, 'sha256': hashlib.sha256(b'').hexdigest(),
                       'capturedBytes': 0, 'truncated': False, 'captureBase64': ''}
                for name in ('stdout', 'stderr')}
+    before_resources = _safe_host_resources()
     try:
         child = subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         child_started = True
@@ -169,6 +222,8 @@ def run_start():
                     'childExitObserved': child_started, 'captureComplete': True,
                     'descendantClosure': 'UNOBSERVED', 'streams': streams,
                     'captureLimitBytes': CAPTURE_LIMIT}
+        envelope['hostResources'] = {'beforeStart': before_resources,
+                                     'afterFailure': _safe_host_resources()}
         plain = private / 'envelope.json'
         _private_write(plain, json.dumps(envelope, sort_keys=True).encode())
         cipher = private / 'failure.age'

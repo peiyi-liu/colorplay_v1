@@ -351,6 +351,14 @@ describe('health evidence does not assert physical process exit', () => {
           imageProofUnavailable: 0,
           pendingImageProofs: 0,
         },
+        staticObservation: {
+          schemaVersion: 1,
+          kind: 'PASSIVE_STATIC_ROUTE_DIAGNOSTICS',
+          collection: 'OBSERVED',
+          droppedCount: 0,
+          records: [],
+          acceptanceAuthority: 'NONE',
+        },
         physicalProcessExit: 'ROOT_ATTESTATION_REQUIRED',
       },
     });

@@ -67,6 +67,7 @@ it('two existing CI jobs upload only the exact current encrypted path, never raw
 it.each([
   'test_success_is_silent_preserves_argv_cwd_env_and_does_not_require_age',
   'test_nonzero_keeps_one_start_exit_context_modes_and_private_cleanup',
+  'test_host_resources_are_bounded_redacted_and_never_mask_child_exit',
   'test_signal_is_original_shell_status',
   'test_command_missing_is_127_and_permission_is_126_without_raw_error',
   'test_oversize_both_pipes_drain_fully_but_capture_is_at_most_eight_mib',

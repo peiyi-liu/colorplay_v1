@@ -99,6 +99,31 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(self.github_output.read_text(), 'local_start_cipher=true\n')
         self.assertEqual(public['descendantClosure'], 'UNOBSERVED')
         self.assertNotIn('resourcesClosed', public)
+        self.assertEqual(set(self.envelope['hostResources']), {'beforeStart','afterFailure'})
+        self.assertEqual(self.envelope['hostResources']['beforeStart']['authority'], 'NONE')
+
+    def test_host_resources_are_bounded_redacted_and_never_mask_child_exit(self):
+        expected = {'schemaVersion','authority','memory','filesystems','cgroupMemory'}
+        with patch.object(self.module.os, 'statvfs', side_effect=OSError(CANARY)):
+            snapshot = self.module._host_resources()
+        self.assertEqual(set(snapshot), expected)
+        self.assertEqual(snapshot['authority'], 'NONE')
+        self.assertNotIn(CANARY, json.dumps(snapshot))
+        self.assertEqual(set(snapshot['filesystems']), {'source','temporary','docker','sharedMemory'})
+        self.assertTrue(all(row is None for row in snapshot['filesystems'].values()))
+        for name in ('beforeStart','afterFailure'):
+            if self.out.exists(): self.out.unlink()
+            counter = [0]
+            original = self.module._host_resources
+            def failing_probe():
+                counter[0] += 1
+                if counter[0] == (1 if name == 'beforeStart' else 2): raise RuntimeError(CANARY)
+                return original()
+            with patch.object(self.module, '_host_resources', side_effect=failing_probe), patch.object(self.module, '_encrypt', side_effect=self.fake_encrypt):
+                code, public = self.run_wrapper()
+            self.assertEqual(code, 7); self.assertEqual(public['status'], 'ENCRYPTED')
+            self.assertIsNone(self.envelope['hostResources'][name])
+            self.assertNotIn('hostResources', public)
 
     def test_signal_is_original_shell_status(self):
         self.pnpm('os.kill(os.getpid(), signal.SIGTERM)')
