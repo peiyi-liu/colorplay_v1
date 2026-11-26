@@ -48,26 +48,42 @@ it('is off without the controlled data slot and never calls a slot getter', () =
   expect(getter).not.toHaveBeenCalled();
 });
 
-it('records actual active and queued start ordinals until their corresponding work settles', () => {
-  const { slot, trace } = install();
-  emitLiveTrace(trace, 'SCHED_AUTH');
-  expect(project(slot).slice(68, 70)).toEqual([1, 0]);
-  emitLiveTrace(trace, 'SCHED_START');
-  emitLiveTrace(trace, 'READ_START');
-  emitLiveTrace(trace, 'COORD_QUEUE');
-  const during = project(slot);
-  expect(during[66]).toBe(2);
-  expect(during[70]).toBe(3);
-  expect(during[72]).toBe(4);
-  emitLiveTrace(trace, 'READ_RETURN', { stateVersion: 11, currentPosition: 5 });
-  expect(project(slot).slice(70, 72)).toEqual([-1, -1]);
-  emitLiveTrace(trace, 'READ_START');
-  expect(project(slot).slice(72, 74)).toEqual([-1, -1]);
-  emitLiveTrace(trace, 'READ_FAIL');
-  emitLiveTrace(trace, 'SCHED_FAIL');
-  expect(project(slot).slice(66, 74)).toEqual(Array(8).fill(-1));
-  expect(project(slot)[75]).toBe(liveTraceEvents.indexOf('READ_FAIL'));
-});
+it.each([0, 2, 25])(
+  'records active and queued ordinals at %i elapsed milliseconds until their work settles',
+  (elapsed) => {
+    vi.spyOn(performance, 'now')
+      .mockReturnValueOnce(100)
+      .mockReturnValue(100 + elapsed);
+    const { slot, trace } = install();
+    emitLiveTrace(trace, 'SCHED_AUTH');
+    expect(project(slot).slice(68, 70)).toEqual([1, elapsed]);
+    emitLiveTrace(trace, 'SCHED_START');
+    emitLiveTrace(trace, 'READ_START');
+    emitLiveTrace(trace, 'COORD_QUEUE');
+    const during = project(slot);
+    expect(during.slice(66, 74)).toEqual([
+      2,
+      elapsed,
+      -1,
+      -1,
+      3,
+      elapsed,
+      4,
+      elapsed,
+    ]);
+    emitLiveTrace(trace, 'READ_RETURN', {
+      stateVersion: 11,
+      currentPosition: 5,
+    });
+    expect(project(slot).slice(70, 72)).toEqual([-1, -1]);
+    emitLiveTrace(trace, 'READ_START');
+    expect(project(slot).slice(72, 74)).toEqual([-1, -1]);
+    emitLiveTrace(trace, 'READ_FAIL');
+    emitLiveTrace(trace, 'SCHED_FAIL');
+    expect(project(slot).slice(66, 74)).toEqual(Array(8).fill(-1));
+    expect(project(slot)[75]).toBe(liveTraceEvents.indexOf('READ_FAIL'));
+  },
+);
 
 it('does not allow an old document-trace generation to overwrite a new generation', () => {
   const { slot, trace } = install();
