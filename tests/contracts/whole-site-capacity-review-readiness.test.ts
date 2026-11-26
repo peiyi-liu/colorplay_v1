@@ -61,7 +61,9 @@ const setup = (evaluate = vi.fn(() => Promise.resolve<unknown>(view()))) => {
   );
   owner.register({ actorIndex: 1, page: page as unknown as Page });
   page.emit('framenavigated');
-  const write = vi.fn(() => Promise.resolve());
+  const write = vi.fn<(name: string, value: unknown) => Promise<void>>(() =>
+    Promise.resolve(),
+  );
   return {
     owner,
     page,
@@ -74,7 +76,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-it('records one original count failure, HTTP success is independent of pending cache, writes once', async () => {
+it('records one original count failure, HTTP success is independent of pending cache, writes each artifact once', async () => {
   const h = setup();
   const req = {
     url: () =>
@@ -94,7 +96,10 @@ it('records one original count failure, HTTP success is independent of pending c
   await h.owner.finish(h.journal, true);
   await h.owner.finish(h.journal, true);
   expect(h.page.evaluate).toHaveBeenCalledTimes(1);
-  expect(h.write).toHaveBeenCalledTimes(1);
+  expect(h.write.mock.calls.map(([name]) => name).sort()).toEqual([
+    'student-review-readiness',
+    'student-review-ui-state-stream',
+  ]);
   expect(h.owner.snapshot()).toMatchObject({
     authority: 'NON_AUTHORITY',
     closed: true,

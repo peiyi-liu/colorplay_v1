@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { createReviewReadinessFailureRead } from './capacity-review-readiness-failure';
+import { createCapacityReviewStateConsole } from './capacity-review-state-console';
 import { types } from 'node:util';
 import type { Frame, Page, Request, Response } from '@playwright/test';
 import {
@@ -119,6 +120,7 @@ export const createCapacityReviewReadinessObservation = (
     { family: Family; state: ReturnType<typeof counts>; terminal: boolean }
   >();
   const tasks = new Set<Promise<void>>();
+  const stateConsole = createCapacityReviewStateConsole(scope.appUrl, signal);
   let accepting = true,
     sealed = false,
     fault = false,
@@ -306,6 +308,7 @@ export const createCapacityReviewReadinessObservation = (
         page.off('framenavigated', navigated);
       };
       actors.set(actorIndex, state);
+      stateConsole.register(actor);
     });
   };
   const observe = (actorIndex: number, event: ReviewObservation) => {
@@ -352,6 +355,7 @@ export const createCapacityReviewReadinessObservation = (
           },
         ),
       };
+      stateConsole.captureFailure(actorIndex);
       failureRead.start(
         actor,
         () =>
@@ -406,6 +410,7 @@ export const createCapacityReviewReadinessObservation = (
         fault = true;
       }
     }
+    await stateConsole.finish(journal, closed).catch(() => undefined);
     snapshot = structuredClone(project(closed));
     if (
       !capacityReviewReadinessSchema.safeParse(snapshot).success ||

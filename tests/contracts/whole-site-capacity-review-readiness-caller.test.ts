@@ -382,7 +382,9 @@ const failureFixture = (evaluate: () => Promise<unknown>, closed = false) => {
     actorIndex: 1,
     page: page as unknown as import('@playwright/test').Page,
   });
-  const write = vi.fn(() => Promise.resolve());
+  const write = vi.fn<(name: string, value: unknown) => Promise<void>>(() =>
+    Promise.resolve(),
+  );
   return {
     owner,
     page,
@@ -424,7 +426,10 @@ it.each([
     expect(h.page.evaluate).toHaveBeenCalledTimes(
       outcome === 'PRECHECK_REJECTED' ? 0 : 1,
     );
-    expect(h.write).toHaveBeenCalledTimes(1);
+    expect(h.write.mock.calls.map(([name]) => name).sort()).toEqual([
+      'student-review-readiness',
+      'student-review-ui-state-stream',
+    ]);
     expect(JSON.stringify(h.owner.snapshot())).not.toContain('private');
   },
 );

@@ -1,7 +1,14 @@
 import { createElement } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest';
 import { ChapterDetailPage } from '../pages/chapter-detail-page';
 import { AppShell } from '../../../app/shell/app-shell';
 import {
@@ -9,7 +16,10 @@ import {
   REVIEW_READINESS_SLOT,
   reviewReadinessEnabled,
   reviewReadinessSchema,
+  reviewStateConsoleEventSchema,
+  REVIEW_STATE_CONSOLE_PREFIX,
   tapReviewReader,
+  tapReviewChapter,
   tapReviewShell,
   reviewQueryState,
 } from './review-readiness-diagnostics';
@@ -82,8 +92,14 @@ const target = () =>
   };
 const read = () => reviewReadinessSchema.parse(JSON.parse(target().json));
 const chapterPath = '/app/chapters/21000000-0000-0000-0000-000000000003';
+let debug: MockInstance<typeof console.debug>;
+beforeEach(() => {
+  debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+});
+
 afterEach(() => {
   cleanup();
+  debug.mockRestore();
 });
 it('real product render without Native opt-in does not create diagnostic data or globals', () => {
   expect(reviewReadinessEnabled()).toBe(false);
@@ -97,6 +113,7 @@ it('real product render without Native opt-in does not create diagnostic data or
   expect(
     Object.getOwnPropertyDescriptor(globalThis, REVIEW_READINESS_SLOT),
   ).toBeUndefined();
+  expect(debug).not.toHaveBeenCalled();
 });
 it('real chapter render records the four current query states behind Native opt-in', () => {
   installReviewReadinessSlot();
@@ -219,7 +236,6 @@ it('reader can only annotate an existing current chapter; own error getter never
   expect(calls).toBe(0);
 });
 
-import { tapReviewChapter } from './review-readiness-diagnostics';
 it.each([
   'in-progress',
   'completed',
@@ -267,4 +283,68 @@ it('a hostile query projection is fault isolated and cannot turn pending into re
     pending: 'UNOBSERVED',
     error: 'UNKNOWN',
   });
+});
+
+it('retains a closed state event before cancellation without a failure-time page read', () => {
+  installReviewReadinessSlot();
+  window.history.replaceState({}, '', chapterPath);
+  const query = reviewQueryState({
+    status: 'pending',
+    fetchStatus: 'fetching',
+    isPending: true,
+    error: null,
+  });
+  tapReviewChapter({ queries: [query, query, query, query], view: 'loading' });
+  const events = debug.mock.calls.map(([line]) => String(line));
+  expect(events).toHaveLength(1);
+  const first = events[0];
+  if (!first) throw Error('CONTROLLED_STATE_EVENT_MISSING');
+  const event = reviewStateConsoleEventSchema.parse(
+    JSON.parse(first.slice(REVIEW_STATE_CONSOLE_PREFIX.length)),
+  );
+  expect(event).toMatchObject({
+    version: 1,
+    kind: 'STATE',
+    state: { route: 'CHAPTER', chapter: { view: 'loading' } },
+  });
+  if (event.kind !== 'STATE') throw Error('CONTROLLED_STATE_EVENT_INVALID');
+  expect(reviewReadinessSchema.safeParse(event.state).success).toBe(true);
+  const frozen = JSON.stringify(event);
+  new AbortController().abort();
+  expect(JSON.stringify(event)).toBe(frozen);
+  tapReviewChapter({ queries: [query, query, query, query], view: 'loading' });
+  expect(debug).toHaveBeenCalledTimes(1);
+});
+
+it('never lets a failed diagnostic sink replace product state updates', () => {
+  installReviewReadinessSlot();
+  window.history.replaceState({}, '', chapterPath);
+  debug.mockImplementation(() => {
+    throw Error('synthetic unavailable diagnostic sink');
+  });
+  expect(() => {
+    tapReviewReader(true);
+  }).not.toThrow();
+  expect(read().chapter?.reader).toBe(true);
+});
+
+it('caps console publication, marks overflow once, and keeps the product slot current', () => {
+  for (let index = 0; index < 300; index++) tapReviewReader(index % 2 === 1);
+  const events = debug.mock.calls.map(([line]) =>
+    reviewStateConsoleEventSchema.parse(
+      JSON.parse(String(line).slice(REVIEW_STATE_CONSOLE_PREFIX.length)),
+    ),
+  );
+  expect(events.length).toBeLessThanOrEqual(129);
+  expect(events.filter((event) => event.kind === 'OVERFLOW')).toEqual([
+    { version: 1, kind: 'OVERFLOW', sequence: 129 },
+  ]);
+  expect(events.at(-1)).toMatchObject({ kind: 'OVERFLOW' });
+  expect(read().chapter?.reader).toBe(true);
+  expect(
+    debug.mock.calls.every(
+      ([line]) => new TextEncoder().encode(String(line)).length <= 4096,
+    ),
+  ).toBe(true);
+  expect(JSON.stringify(debug.mock.calls)).not.toContain(chapterPath);
 });

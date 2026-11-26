@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const REVIEW_READINESS_SLOT = '__colorplayReviewReadinessV1';
+export const REVIEW_STATE_CONSOLE_PREFIX = 'COLORPLAY_REVIEW_STATE_V1:';
 const queryError = z.enum([
   'NONE',
   'AUTH_REQUIRED',
@@ -54,7 +55,21 @@ export const reviewReadinessSchema = z.strictObject({
     .nullable(),
 });
 type Snapshot = z.infer<typeof reviewReadinessSchema>;
+export const reviewStateConsoleEventSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    version: z.literal(1),
+    kind: z.literal('STATE'),
+    sequence: z.number().int().min(1).max(128),
+    state: reviewReadinessSchema,
+  }),
+  z.strictObject({
+    version: z.literal(1),
+    kind: z.literal('OVERFLOW'),
+    sequence: z.literal(129),
+  }),
+]);
 const paths = new WeakMap<object, string>();
+const published = new WeakMap<object, { json: string; sequence: number }>();
 const descriptorValue = (value: object, key: string): unknown => {
   const d = Object.getOwnPropertyDescriptor(value, key);
   return d && 'value' in d ? d.value : undefined;
@@ -87,6 +102,7 @@ export function installReviewReadinessSlot() {
     writable: false,
     value: {
       version: 1,
+      emitConsole: true,
       json: JSON.stringify({
         version: 1,
         epoch: 0,
@@ -159,7 +175,19 @@ const update = (apply: (state: Snapshot) => void) => {
     }
     apply(state);
     const json = JSON.stringify(reviewReadinessSchema.parse(state));
-    if (new TextEncoder().encode(json).length <= 2048) target.json = json;
+    if (new TextEncoder().encode(json).length > 2048) return;
+    target.json = json;
+    if (descriptorValue(target, 'emitConsole') !== true) return;
+    const previous = published.get(target);
+    if (previous?.json === json || (previous?.sequence ?? 0) >= 129) return;
+    const sequence = (previous?.sequence ?? 0) + 1;
+    published.set(target, { json, sequence });
+    // Opt-in diagnostic data only. Never await, read DOM, or issue a request.
+    const event =
+      sequence === 129
+        ? { version: 1, kind: 'OVERFLOW', sequence }
+        : { version: 1, kind: 'STATE', sequence, state };
+    console.debug(REVIEW_STATE_CONSOLE_PREFIX + JSON.stringify(event));
   } catch {
     /* Diagnostics never affect rendering. */
   }
