@@ -128,10 +128,12 @@ export const repositoryWith = (
   ...overrides,
 });
 
-export const renderWith = (element: ReactNode) => {
-  const client = new QueryClient({
+export const renderWith = (
+  element: ReactNode,
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
-  });
+  }),
+) => {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/current']}>

@@ -1,4 +1,5 @@
-import { screen, waitFor } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -119,14 +120,20 @@ describe('LiveSessionPage (participant)', () => {
   });
 
   it('submits one answer and locks the options', async () => {
-    const submitAnswer = vi.fn().mockResolvedValue({ streak: 1 });
-    const getState = vi
-      .fn()
-      .mockResolvedValueOnce(openState)
-      .mockResolvedValue({
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let answered = false;
+    const submitAnswer = vi.fn().mockImplementation(() => {
+      answered = true;
+      return Promise.resolve({ streak: 1 });
+    });
+    const getState = vi.fn().mockImplementation(() =>
+      Promise.resolve({
         ...openState,
-        myAnswer: { answered: true },
-      });
+        myAnswer: { answered },
+      }),
+    );
     const repository = repositoryWith({ getState, submitAnswer });
     renderWith(
       <LiveSessionPage
@@ -134,12 +141,24 @@ describe('LiveSessionPage (participant)', () => {
         repository={repository}
         sessionId={SESSION_ID}
       />,
+      queryClient,
     );
     const user = userEvent.setup();
 
-    await user.click(
-      await screen.findByRole('button', { name: 'A. 色相、明度、彩度' }),
-    );
+    const option = await screen.findByRole('button', {
+      name: 'A. 色相、明度、彩度',
+    });
+    // An authoritative reconciliation can finish before the user answers.
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: ['live', 'session', SESSION_ID],
+        exact: true,
+      });
+    });
+    expect(getState.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(submitAnswer).not.toHaveBeenCalled();
+    expect(option).toBeEnabled();
+    await user.click(option);
 
     await waitFor(() => {
       expect(submitAnswer).toHaveBeenCalledTimes(1);
@@ -157,6 +176,7 @@ describe('LiveSessionPage (participant)', () => {
     );
     expect(submitArgs.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
     expect(await screen.findByText('答案已送出，等待揭曉…')).toBeVisible();
+    expect(option).toBeDisabled();
   });
 
   const screenOnlyQuestion = {
