@@ -95,6 +95,27 @@ def native_fixture(f,raw,ctx):
 
 
 class EdgeSelectorTests(unittest.TestCase):
+    def test_release_pin_matches_current_image_and_exact_verified_executable(self):
+        pins=json.loads((Path(__file__).resolve().parents[2]/'scripts/concurrency/linux-operator/linux-image-pins.json').read_bytes())
+        row=next(r for r in pins['images'] if r['role']=='edge_runtime')
+        self.assertEqual(E.IMAGE,row['configDigest'])
+        self.assertEqual(E.EXE_SHA,'17deaf063565c98d5ad8051aa3d5d939dccda3bb850559b8c37a906c05bdb0fb')
+        self.assertEqual(E.EXE_BYTES,166567080)
+        for key in ['IMAGE','EXE_SHA','EXE_BYTES']:
+            self.assertEqual(NAMESPACE[key],getattr(E,key))
+
+    def test_previous_release_identity_never_signals(self):
+        for case in ['image','binary','bytes']:
+            with self.subTest(case=case),tempfile.TemporaryDirectory() as directory:
+                f,raw,ctx=configured_fixture(Path(directory).resolve());kernel=Kernel(f.plan,f.context)
+                if case=='image':kernel.item['image']='sha256:72d69a90c0d4e46dcf93197dc5a6cc2d16483c7148c637ccf3d58db04943e077'
+                if case=='binary':kernel.binary_result['sha256']='3b7c6b9cc472f49fa7719a7f8988d099b1196d8fd0890cf2bd81c9480de57826'
+                if case=='bytes':kernel.binary_result['bytes']=165260008
+                result=execute(kernel,request(raw,ctx))
+                self.assertEqual(result['result'],'UNATTESTED')
+                self.assertEqual(result['signalState'],'NOT_SENT')
+                self.assertFalse(any(e[0]=='send' for e in kernel.events))
+
     def test_actual_selector_and_wrapper_signal_once_only_after_identity_and_close_all_fds(self):
         with tempfile.TemporaryDirectory() as directory:
             f,raw,ctx=configured_fixture(Path(directory).resolve());kernel=Kernel(f.plan,f.context)

@@ -163,6 +163,50 @@ begin
 end;
 $$;
 
+-- Compare the actual parameterized function with its unchanged SQL body for
+-- every existing fixture below. SECURITY DEFINER only accesses the private facts;
+-- auth.uid() still reads the caller's claims, including denied teachers/students.
+create function pg_temp.check_facts(
+  label text, classroom uuid, from_date date, to_date date, chapter uuid
+)
+returns setof text language plpgsql security definer
+set search_path = pg_catalog, public, extensions, pg_temp as $$
+declare
+  query_body text;
+  source text;
+  expected jsonb;
+  actual jsonb;
+begin
+  select prosrc into query_body from pg_proc
+  where oid = 'public.teacher_assessment_facts(uuid,text,date,date,uuid)'::regprocedure;
+  query_body := regexp_replace(query_body, '^\s*begin\s+return query\s+', '', 'i');
+  query_body := regexp_replace(query_body, ';\s*end;\s*$', '', 'i');
+  query_body := regexp_replace(query_body, '\mp_classroom_id\M', '$1::uuid', 'g');
+  query_body := regexp_replace(query_body, '\mp_source\M', '$2::text', 'g');
+  query_body := regexp_replace(query_body, '\mp_from\M', '$3::date', 'g');
+  query_body := regexp_replace(query_body, '\mp_to\M', '$4::date', 'g');
+  query_body := regexp_replace(query_body, '\mp_chapter_id\M', '$5::uuid', 'g');
+  foreach source in array array['all','section_quiz','chapter_quiz','live'] loop
+    execute 'select coalesce(jsonb_agg(to_jsonb(f) order by to_jsonb(f)::text), ''[]''::jsonb) from ('
+      || query_body || ') f' into expected
+      using classroom, source, from_date, to_date, chapter;
+    select coalesce(jsonb_agg(to_jsonb(f) order by to_jsonb(f)::text), '[]'::jsonb)
+    into actual from public.teacher_assessment_facts(
+      classroom, source, from_date, to_date, chapter) f;
+    return query select is(actual, expected, label || ': all facts agree for ' || source);
+  end loop;
+end;
+$$;
+select is((select lanname::text from pg_proc join pg_language on pg_language.oid = prolang
+  where pg_proc.oid = 'public.teacher_assessment_facts(uuid,text,date,date,uuid)'::regprocedure),
+  'plpgsql', 'facts uses parameter-aware statement planning');
+select ok((select 'plan_cache_mode=force_custom_plan' = any(proconfig) from pg_proc
+  where oid = 'public.teacher_assessment_facts(uuid,text,date,date,uuid)'::regprocedure),
+  'custom planning is local to the facts function');
+select ok(not has_function_privilege('authenticated',
+  'public.teacher_assessment_facts(uuid,text,date,date,uuid)', 'EXECUTE'),
+  'planner repair preserves private facts ACL');
+
 -- Invoker context remains authenticated; both RPCs evaluate the same auth.uid().
 create function pg_temp.check_overview(
   label text, expected_completed integer, expected_total integer,
@@ -172,6 +216,8 @@ create function pg_temp.check_overview(
 )
 returns setof text language plpgsql as $$
 begin
+  return query select * from pg_temp.check_facts(
+    label, classroom, from_date, to_date, chapter);
   return query select is(
     (select to_jsonb(overview) from public.teacher_classroom_overview(
       classroom, from_date, to_date, chapter) overview),
@@ -346,11 +392,15 @@ select ok(not has_table_privilege('authenticated',
   'public.chapter_challenge_finalize_facts', 'DELETE'), 'cannot erase completion');
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '6f119000-0000-0000-0000-000000000002', true);
+select * from pg_temp.check_facts('other teacher facts remain denied',
+  '6f119100-0000-0000-0000-000000000001', null, null, null);
 select is((select count(*)::integer from public.teacher_classroom_overview(
   '6f119100-0000-0000-0000-000000000001')), 0, 'other teacher sees no rows');
 select is((select count(*)::integer from pg_temp.before_overview(
   '6f119100-0000-0000-0000-000000000001')), 0, 'old reference also rejects other teacher');
 select set_config('request.jwt.claim.sub', '6f119000-0000-0000-0000-000000000003', true);
+select * from pg_temp.check_facts('student facts remain denied',
+  '6f119100-0000-0000-0000-000000000001', null, null, null);
 select is((select count(*)::integer from public.teacher_classroom_overview(
   '6f119100-0000-0000-0000-000000000001')), 0, 'student sees no rows');
 reset role;

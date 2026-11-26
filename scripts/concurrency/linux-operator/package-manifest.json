@@ -49,7 +49,7 @@
     "capacity-root-readonly.py": {
       "bytes": 14487,
       "role": "OPERATOR",
-      "sha256": "e6f9d0082a266469fed9bafb6d025665e637de366910a049088096e95027941d"
+      "sha256": "d60a4727646b227a3c27ef60d97f46f53091a37450bf6c139c08abe729e0082b"
     },
     "collect_readiness.py": {
       "bytes": 6460,
@@ -64,7 +64,7 @@
     "functional-preflight.py": {
       "bytes": 5272,
       "role": "OPERATOR",
-      "sha256": "2500100bed3f3389e1a2383fe84bd0ed3fbf5693e37701d689fe2b89b3c1164b"
+      "sha256": "29591f4a7dc685780ab0ac797a351d8ac6fa3a9831fa1cb12b2208fa030c3ad3"
     },
     "linux-host-sample.py": {
       "bytes": 20211,

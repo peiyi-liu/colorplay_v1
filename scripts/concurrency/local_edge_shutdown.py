@@ -4,9 +4,9 @@ import json
 import math
 import time
 
-IMAGE = 'sha256:72d69a90c0d4e46dcf93197dc5a6cc2d16483c7148c637ccf3d58db04943e077'
-EXE_SHA = '3b7c6b9cc472f49fa7719a7f8988d099b1196d8fd0890cf2bd81c9480de57826'
-EXE_BYTES = 165260008
+IMAGE = 'sha256:4a984fc0315d44a0141749d4851d46ff7ff21e8b57df9a9c460fd6ca1e3caab8'
+EXE_SHA = '17deaf063565c98d5ad8051aa3d5d939dccda3bb850559b8c37a906c05bdb0fb'
+EXE_BYTES = 166567080
 NAME = '/supabase_edge_runtime_cp-whole-site-261115'
 TARGETS={
  'edge_runtime':{'name':NAME,'image':IMAGE,'exe':'/usr/local/bin/edge-runtime','bytes':EXE_BYTES,'sha256':EXE_SHA,'initUid':0,'initGid':0,'uid':0,'gid':0,'signal':'SIGTERM','shells':['/bin/sh','/usr/bin/sh','/bin/dash','/usr/bin/dash','/bin/bash','/usr/bin/bash'],'shellBytes':None,'shellSha256':None},
@@ -14,9 +14,9 @@ TARGETS={
  'kong':{'name':'/supabase_kong_cp-whole-site-261115','image':'sha256:3cefb958bcd694597b65adc00053a762b1f9a6df3c6031af528d052d75a64e1a','exe':'/usr/local/openresty/nginx/sbin/nginx','bytes':14996672,'sha256':'854b17f3b5594f2ef5efcf46f33abd2aa3b06e0b1b8bc8694c97eb92f01f29d6','initUid':100,'initGid':65533,'uid':100,'gid':65533,'signal':'SIGQUIT','shells':['/bin/busybox'],'shellBytes':841376,'shellSha256':'28a60362bdd0a77dcbc5294ef9cdfd256c19c3ee391a24489a42c74be26fde9f'}}
 ROOT_PROGRAM = r'''
 import hashlib,json,math,os,re,select,signal,stat,subprocess,sys,time
-IMAGE='sha256:72d69a90c0d4e46dcf93197dc5a6cc2d16483c7148c637ccf3d58db04943e077'
-EXE_SHA='3b7c6b9cc472f49fa7719a7f8988d099b1196d8fd0890cf2bd81c9480de57826'
-EXE_BYTES=165260008
+IMAGE='sha256:4a984fc0315d44a0141749d4851d46ff7ff21e8b57df9a9c460fd6ca1e3caab8'
+EXE_SHA='17deaf063565c98d5ad8051aa3d5d939dccda3bb850559b8c37a906c05bdb0fb'
+EXE_BYTES=166567080
 NAME='/supabase_edge_runtime_cp-whole-site-261115'
 def need(ok):
  if not ok:raise ValueError('OWNED_EDGE_REJECTED')
