@@ -108,7 +108,7 @@ const setup = async (
   };
 };
 describe('same-origin actual Image GET first conditional forwarding', () => {
-  it('removes only validators from complete headers, one fetch yields full200 and normal disposal', async () => {
+  it('removes only image validators and closes the App proxy hop from complete headers, one fetch yields full200 and normal disposal', async () => {
     const h = await setup();
     const before = JSON.stringify(h.raw);
     await h.run();
@@ -121,6 +121,7 @@ describe('same-origin actual Image GET first conditional forwarding', () => {
         Cookie: 'SYNTHETIC_COOKIE',
         Authorization: 'Bearer SYNTHETIC_AUTH',
         Accept: 'image/png',
+        connection: 'close',
       },
     });
     expect(h.calls).toEqual(['fetch', 'fulfill', 'dispose']);
@@ -149,6 +150,7 @@ it.each(['if-none-match', 'IF-MODIFIED-SINCE'] as const)(
       'Cache-Control': 'no-store',
       Accept: 'image/webp',
       'X-Synthetic': 'PRESERVE',
+      connection: 'close',
     };
     expect(h.fetch).toHaveBeenCalledExactlyOnceWith({
       maxRedirects: 0,
@@ -167,7 +169,7 @@ it.each([
     Accept: 'image/png',
   },
 ])(
-  'without validators preserves the exact original fetch options %#',
+  'without validators preserves all original headers and closes only the App proxy hop %#',
   async (headers) => {
     const h = await setup({ headers });
     await h.run();
@@ -175,6 +177,7 @@ it.each([
     expect(h.fetch).toHaveBeenCalledExactlyOnceWith({
       maxRedirects: 0,
       maxRetries: 0,
+      headers: { ...headers, connection: 'close' },
     });
     expect(h.calls).toEqual(['fetch', 'fulfill', 'dispose']);
   },
@@ -214,6 +217,7 @@ it('unexpected fresh304 fails without masquerading as200 or redirect, exactly on
   expect(h.fetch).toHaveBeenCalledExactlyOnceWith({
     maxRedirects: 0,
     maxRetries: 0,
+    headers: { Accept: 'image/png', connection: 'close' },
   });
   expect(h.route.fulfill).not.toHaveBeenCalled();
   expect(value.stages.some((e) => e.stage === 'REDIRECT_BLOCK')).toBe(false);
@@ -245,14 +249,23 @@ it.each([
   { method: 'HEAD' },
   { url: scope.supabaseUrl + '/storage/v1/object/image.png' },
 ] as const)(
-  'non-target request %# never calls allHeaders or changes options',
+  'preserves non-image validators while closing only App-origin connections %#',
   async (options) => {
     const h = await setup({ ...options, status: 200 });
     await h.run();
-    expect(h.allHeaders).not.toHaveBeenCalled();
+    const isApp = !('url' in options);
+    expect(h.allHeaders).toHaveBeenCalledTimes(isApp ? 1 : 0);
     expect(h.fetch).toHaveBeenCalledExactlyOnceWith({
       maxRedirects: 0,
       maxRetries: 0,
+      ...(isApp
+        ? {
+            headers: {
+              ...(h.raw as Record<string, string>),
+              connection: 'close',
+            },
+          }
+        : {}),
     });
     expect(h.calls).toEqual(['fetch', 'fulfill', 'dispose']);
   },
@@ -267,6 +280,48 @@ it('foreign origin is rejected before headers or fetch', async () => {
 it('nonimage304 preserves old redirect rejection rather than granting a new exception', async () => {
   const h = await setup({ type: 'fetch', status: 304 });
   await h.run();
-  expect(h.allHeaders).not.toHaveBeenCalled();
+  expect(h.allHeaders).toHaveBeenCalledTimes(1);
   expect(h.calls).toEqual(['fetch', 'blockedbyclient', 'dispose']);
+});
+
+// The functional proxy owns one App connection pool per context. Documents and
+// assets must share the same lifecycle rule; fixing CSS alone can reuse a stale
+// document socket before its first CSS response has a chance to close it.
+describe('functional App proxy does not retain a stale shared connection', () => {
+  it.each([
+    { type: 'stylesheet', method: 'GET' },
+    { type: 'script', method: 'GET' },
+    { type: 'document', method: 'GET' },
+    { type: 'fetch', method: 'GET' },
+    { type: 'fetch', method: 'POST' },
+  ])(
+    'closes only the proxy hop for $type $method, preserving full headers and zero retries',
+    async (options) => {
+      const headers = Object.freeze({
+        Connection: 'keep-alive',
+        Cookie: 'SYNTHETIC_COOKIE',
+        Authorization: 'Bearer SYNTHETIC_AUTH',
+        'If-None-Match': 'SYNTHETIC_ETAG',
+        'Cache-Control': 'no-cache',
+        Accept: 'text/css',
+      });
+      const h = await setup({ ...options, headers, status: 200 });
+      await h.run();
+      expect(h.allHeaders).toHaveBeenCalledTimes(1);
+      expect(h.fetch).toHaveBeenCalledExactlyOnceWith({
+        maxRedirects: 0,
+        maxRetries: 0,
+        headers: {
+          Cookie: 'SYNTHETIC_COOKIE',
+          Authorization: 'Bearer SYNTHETIC_AUTH',
+          'If-None-Match': 'SYNTHETIC_ETAG',
+          'Cache-Control': 'no-cache',
+          Accept: 'text/css',
+          connection: 'close',
+        },
+      });
+      expect(h.calls).toEqual(['fetch', 'fulfill', 'dispose']);
+      expect(headers.Connection).toBe('keep-alive');
+    },
+  );
 });

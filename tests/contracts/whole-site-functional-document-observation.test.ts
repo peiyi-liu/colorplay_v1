@@ -24,6 +24,7 @@ const pageFixture = () => {
         url: () => target,
         method: () => 'GET',
         resourceType: () => 'document',
+        allHeaders: () => Promise.resolve({}),
       }) as unknown as Request,
   };
 };
@@ -304,6 +305,7 @@ describe('actual functional health forwards existing CDP without changing health
         url: () => url,
         method: () => 'GET',
         resourceType: () => 'document',
+        allHeaders: () => Promise.resolve({}),
       } as unknown as Request);
       cdp.emit('Network.requestWillBeSent', event());
       route?.branch('CATCH_ABORT');

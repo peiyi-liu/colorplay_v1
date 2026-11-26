@@ -34,6 +34,7 @@ const setup = () => {
       url: () => url,
       method: () => method,
       resourceType: () => type,
+      allHeaders: () => Promise.resolve({}),
     }) as unknown as Request;
   const observe = () => {
     const result = observeStaticRoute(request());
@@ -232,6 +233,7 @@ it.each(['FULFILL', 'DISPOSE'] as const)(
     expect(route.fetch).toHaveBeenCalledExactlyOnceWith({
       maxRedirects: 0,
       maxRetries: 0,
+      headers: { connection: 'close' },
     });
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(route.abort).toHaveBeenCalledExactlyOnceWith('failed');

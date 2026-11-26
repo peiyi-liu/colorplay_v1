@@ -29,18 +29,21 @@ import {
 export const FUNCTIONAL_BROWSER_MODE =
   'INTERCEPTED_FUNCTIONAL_CORRECTNESS' as const;
 
-const unconditionalImageHeaders = async (request: Request) => {
+// Only the intercepted functional proxy changes its App hop. A shared App
+// agent can hand CSS a stale document socket; closing every App response keeps
+// that pool empty without retries or changes to native capacity traffic.
+const appProxyHeaders = async (request: Request, staticImage: boolean) => {
   const complete = z
     .record(z.string(), z.string())
     .parse(await request.allHeaders());
-  const entries = Object.entries(complete);
-  const filtered = entries.filter(
-    ([name]) =>
-      !['if-none-match', 'if-modified-since'].includes(name.toLowerCase()),
-  );
-  return filtered.length === entries.length
-    ? undefined
-    : Object.fromEntries(filtered);
+  const filtered = Object.entries(complete).filter(([name]) => {
+    const lower = name.toLowerCase();
+    return (
+      lower !== 'connection' &&
+      (!staticImage || !['if-none-match', 'if-modified-since'].includes(lower))
+    );
+  });
+  return { ...Object.fromEntries(filtered), connection: 'close' };
 };
 
 export const restrictFunctionalBrowser = async (
@@ -110,9 +113,10 @@ export const restrictFunctionalBrowser = async (
         origin === app &&
         route.request().resourceType() === 'image' &&
         route.request().method() === 'GET';
-      const headers = staticImage
-        ? await unconditionalImageHeaders(route.request())
-        : undefined;
+      const headers =
+        origin === app
+          ? await appProxyHeaders(route.request(), staticImage)
+          : undefined;
       const response = await observe('FETCH', () =>
         route.fetch({
           maxRedirects: 0,

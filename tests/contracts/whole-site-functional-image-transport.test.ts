@@ -376,7 +376,11 @@ it.each(['success', 'redirect', 'fetch-error'] as const)(
     await handler?.({
       request: () => request,
       fetch: (options: unknown) => {
-        expect(options).toEqual({ maxRedirects: 0, maxRetries: 0 });
+        expect(options).toEqual({
+          maxRedirects: 0,
+          maxRetries: 0,
+          headers: { connection: 'close' },
+        });
         calls.push('fetch');
         return mode === 'fetch-error'
           ? Promise.reject(original)

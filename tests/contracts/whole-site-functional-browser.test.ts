@@ -90,6 +90,7 @@ describe('functional browser scope before navigation', () => {
         url: () => 'http://127.0.0.1:58373/data',
         resourceType: () => 'other',
         method: () => 'GET',
+        allHeaders: () => Promise.resolve({}),
       }),
       abort: vi.fn(() => Promise.resolve(undefined)),
       fetch: vi.fn(() =>
@@ -104,6 +105,7 @@ describe('functional browser scope before navigation', () => {
     expect(route.fetch).toHaveBeenCalledWith({
       maxRedirects: 0,
       maxRetries: 0,
+      headers: { connection: 'close' },
     });
     expect(route.fulfill).not.toHaveBeenCalled();
     expect(route.abort).toHaveBeenCalledWith('blockedbyclient');
