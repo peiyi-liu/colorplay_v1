@@ -14,6 +14,7 @@ import { createFunctionalHealthDiagnostics } from './functional-health-diagnosti
 import { functionalEndpoint, resourceCode } from './functional-network-event';
 import type { NetworkRecord } from './functional-network-event';
 import { createFunctionalImages } from './functional-image-observation';
+import { createFunctionalStaticTransports } from './functional-static-transport';
 import type {
   BrowserContext,
   CDPSession,
@@ -50,6 +51,11 @@ export const createFunctionalHealth = (
     approvedStaticAssetPaths,
   );
   const images = createFunctionalImages(scope, phase, approvedStaticImagePaths);
+  const staticTransports = createFunctionalStaticTransports(
+    new URL(scope.appUrl).origin,
+    phase,
+    approvedStaticAssetPaths,
+  );
   const evidence = createFunctionalHealthDiagnostics(
     scope,
     phase,
@@ -124,6 +130,7 @@ export const createFunctionalHealth = (
       enabled: false,
     };
     pages.set(page, info);
+    staticTransports.register(page, info.index);
     mediaObservation.register(page, () => info.actor, context);
     registerImageTransport(
       context,
@@ -526,6 +533,7 @@ export const createFunctionalHealth = (
     expectLogout: auth.expectLogout,
     authDiagnostics: auth.diagnostics,
     imageDiagnostics: images.diagnostics,
+    staticDiagnostics: () => staticTransports.snapshot(),
     diagnostics: () => {
       health.snapshot();
       return evidence.snapshot();
@@ -605,6 +613,7 @@ export const createFunctionalHealth = (
     },
     dispose: async () => {
       disposed = true;
+      staticTransports.seal();
       evidence.seal();
       mediaObservation.seal();
       const imageStop = images.dispose();

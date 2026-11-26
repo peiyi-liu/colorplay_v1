@@ -483,6 +483,7 @@ export const createActualFunctionalPorts = (
             ...browserCloser.summary(outcomes.slice(1)),
             authObservation: health.authDiagnostics(),
             imageObservation: health.imageDiagnostics(),
+            staticObservation: health.staticDiagnostics(),
             physicalProcessExit: 'ROOT_ATTESTATION_REQUIRED',
           }),
         ]);

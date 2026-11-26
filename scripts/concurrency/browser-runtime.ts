@@ -9,6 +9,7 @@ import {
   observeMediaRoute,
 } from './functional-media-transport-observation';
 import { installFunctionalNavigation } from './functional-navigation';
+import { observeStaticRoute } from './functional-static-transport';
 import {
   boundedHttpHook,
   parseMediaHttpRequest,
@@ -61,6 +62,7 @@ export const restrictFunctionalBrowser = async (
     const observation = observeMediaRoute(route.request());
     const image = observeImageRoute(route.request());
     const document = observeDocumentRoute(route.request());
+    const staticAsset = observeStaticRoute(route.request());
     const observe = <T>(
       stage: 'FETCH' | 'PARSE' | 'HOOK' | 'FULFILL' | 'DISPOSE',
       operation: () => Promise<T>,
@@ -71,7 +73,9 @@ export const restrictFunctionalBrowser = async (
           ? image.run(stage, operation)
           : document
             ? document.run(stage, operation)
-            : operation();
+            : staticAsset
+              ? staticAsset.run(stage, operation)
+              : operation();
     try {
       const origin = new URL(route.request().url()).origin;
       if (![app, api.origin].includes(origin)) {
@@ -118,6 +122,7 @@ export const restrictFunctionalBrowser = async (
       );
       observation?.headers(response);
       image?.headers(response);
+      staticAsset?.headers(response);
       const responseStatus = () => {
         const status = response.status();
         document?.status(status);
@@ -129,6 +134,7 @@ export const restrictFunctionalBrowser = async (
         if (responseStatus() >= 300 && responseStatus() < 400) {
           image?.branch('REDIRECT_BLOCK');
           document?.branch('REDIRECT_BLOCK');
+          staticAsset?.branch('REDIRECT_BLOCK');
           await (document
             ? document.run('ABORT', () => route.abort('blockedbyclient'))
             : route.abort('blockedbyclient'));
@@ -159,6 +165,7 @@ export const restrictFunctionalBrowser = async (
         await observe('DISPOSE', () => response.dispose());
       }
     } catch (error) {
+      staticAsset?.caught(error);
       document?.caught(error);
       image?.branch('CATCH_ABORT');
       document?.branch('CATCH_ABORT');
@@ -171,6 +178,7 @@ export const restrictFunctionalBrowser = async (
       observation?.close();
       image?.close();
       document?.close();
+      staticAsset?.close();
     }
   });
   await context.routeWebSocket('**/*', (socket) => {
