@@ -16,11 +16,13 @@ it('actual test-db caller preserves failed start and leaves encrypted evidence i
     startCalls: number;
     cipherExists: boolean;
     rawPublic: boolean;
+    edgePinVersion: string;
   };
   expect(result.exitCode).toBe(7);
   expect(result.startCalls).toBe(1);
   expect(result.rawPublic).toBe(false);
   expect(result.cipherExists).toBe(true);
+  expect(result.edgePinVersion).toBe('v1.77.1');
 });
 
 it('two existing CI jobs upload only the exact current encrypted path, never raw or an entire directory', () => {
@@ -65,6 +67,9 @@ it('two existing CI jobs upload only the exact current encrypted path, never raw
 });
 
 it.each([
+  'test_ci_edge_pin_uses_exact_public_catalog_and_preserves_equal_existing_pin',
+  'test_ci_edge_pin_never_overwrites_unknown_existing_or_linked_state',
+  'test_ci_edge_pin_rejects_symlinks_and_preserves_nonci_developer_state',
   'test_success_is_silent_preserves_argv_cwd_env_and_does_not_require_age',
   'test_nonzero_keeps_one_start_exit_context_modes_and_private_cleanup',
   'test_host_resources_are_bounded_redacted_and_never_mask_child_exit',

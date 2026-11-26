@@ -12,9 +12,13 @@ def caller():
         (root/'scripts/concurrency').mkdir()
         for relative in ['scripts/test-db.sh', 'scripts/supabase/load-local-environment.sh',
                          'scripts/supabase/start-local-with-evidence.py',
-                         'scripts/concurrency/local-export-recipient.json']:
+                         'scripts/concurrency/local-export-recipient.json',
+                         'scripts/concurrency/linux-operator/linux-image-pins.json',
+                         'supabase/config.toml']:
             source = REPO/relative
-            if source.exists(): shutil.copyfile(source, root/relative)
+            if source.exists():
+                (root/relative).parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+                shutil.copyfile(source, root/relative)
         binary = root/'bin'; binary.mkdir()
         (root/'github-output').write_text('')
         calls = root/'calls'
@@ -22,14 +26,15 @@ def caller():
         pnpm.write_text('#!/bin/sh\nprintf "start\\n" >> "'+str(calls)+'"\nprintf "'+CANARY+'\\n" >&2\nexit 7\n')
         pnpm.chmod(0o700)
         git = binary/'git'; git.write_text('#!/bin/sh\nprintf "'+('a'*40)+'\\n"\n'); git.chmod(0o700)
-        env = {**os.environ, 'PATH':str(binary)+os.pathsep+os.environ['PATH'],
+        env = {**os.environ, 'PATH':str(binary)+os.pathsep+os.environ['PATH'], 'CI':'true',
                'GITHUB_RUN_ID':'123', 'GITHUB_RUN_ATTEMPT':'1', 'GITHUB_JOB':'local-database',
                'GITHUB_SHA':'b'*40, 'LOCAL_START_SOURCE_HEAD':'c'*40,
                'GITHUB_OUTPUT':str(root/'github-output')}
         result = subprocess.run(['bash', 'scripts/test-db.sh'], cwd=root, env=env, capture_output=True)
         cipher = root/'artifacts/ci-local-start/start-failure.age'
         return {'exitCode':result.returncode, 'startCalls':len(calls.read_text().splitlines()),
-                'cipherExists':cipher.is_file(), 'rawPublic':CANARY.encode() in result.stdout+result.stderr}
+                'cipherExists':cipher.is_file(), 'rawPublic':CANARY.encode() in result.stdout+result.stderr,
+                'edgePinVersion':(root/'supabase/.temp/edge-runtime-version').read_text().strip()}
 
 class WrapperTests(unittest.TestCase):
     def setUp(self):
@@ -61,6 +66,40 @@ class WrapperTests(unittest.TestCase):
         script += 'with open('+repr(str(self.calls))+',"a") as f: f.write(json.dumps({"argv":sys.argv[1:],"cwd":os.getcwd(),"marker":os.environ.get("PRESERVE_MARKER")})+"\\n")\n'
         script += body+'\n'
         target = self.binary/'pnpm'; target.write_text(script); target.chmod(0o700)
+
+    def pin_inputs(self):
+        target=self.root/'supabase';target.mkdir(mode=0o700)
+        (target/'config.toml').write_text('[edge_runtime]\ndeno_version = 2\n')
+        pins=self.root/'scripts/concurrency/linux-operator';pins.mkdir(parents=True,mode=0o700)
+        shutil.copyfile(REPO/'scripts/concurrency/linux-operator/linux-image-pins.json',pins/'linux-image-pins.json')
+        return target/'.temp/edge-runtime-version'
+
+    def test_ci_edge_pin_uses_exact_public_catalog_and_preserves_equal_existing_pin(self):
+        pin=self.pin_inputs()
+        with patch.dict(os.environ,{'CI':'true','GITHUB_JOB':'local-database'}):
+            self.module.prepare_ci_edge_runtime()
+            self.assertEqual(pin.read_bytes(),b'v1.77.1\n')
+            self.assertEqual(pin.stat().st_mode&0o777,0o600)
+            self.module.prepare_ci_edge_runtime()
+        self.assertFalse(self.calls.exists())
+
+    def test_ci_edge_pin_never_overwrites_unknown_existing_or_linked_state(self):
+        pin=self.pin_inputs();pin.parent.mkdir(mode=0o700);pin.write_bytes(b'unknown-owner-version')
+        with patch.dict(os.environ,{'CI':'true','GITHUB_JOB':'local-database'}):
+            with self.assertRaises(ValueError):self.module.prepare_ci_edge_runtime()
+            self.assertEqual(pin.read_bytes(),b'unknown-owner-version')
+            pin.unlink();(pin.parent/'project-ref').write_text('synthetic-linked-ref')
+            with self.assertRaises(ValueError):self.module.prepare_ci_edge_runtime()
+        self.assertFalse(pin.exists());self.assertFalse(self.calls.exists())
+
+    def test_ci_edge_pin_rejects_symlinks_and_preserves_nonci_developer_state(self):
+        pin=self.pin_inputs();pin.parent.mkdir(mode=0o700);other=self.root/'owned-target';other.write_bytes(b'preserve')
+        pin.symlink_to(other)
+        with patch.dict(os.environ,{'CI':'false','GITHUB_JOB':'local-database'}):
+            self.module.prepare_ci_edge_runtime()
+        with patch.dict(os.environ,{'CI':'true','GITHUB_JOB':'local-database'}):
+            with self.assertRaises((ValueError,OSError)):self.module.prepare_ci_edge_runtime()
+        self.assertEqual(other.read_bytes(),b'preserve');self.assertTrue(pin.is_symlink())
 
     def run_wrapper(self):
         public = io.StringIO()

@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMAND = ['pnpm', 'exec', 'supabase', 'start']
@@ -17,6 +18,44 @@ CAPTURE_LIMIT = 8 * 1024 * 1024
 CIPHER_LIMIT = 12 * 1024 * 1024
 OUTPUT = ROOT / 'artifacts/ci-local-start/start-failure.age'
 RECIPIENT_FILE = ROOT / 'scripts/concurrency/local-export-recipient.json'
+
+
+def prepare_ci_edge_runtime():
+    if os.environ.get('CI') != 'true' or os.environ.get('GITHUB_JOB') not in ('local-database', 'chromium-e2e'):
+        return
+    project = ROOT.resolve() / 'supabase'
+    if project.resolve() != project or not project.is_dir():
+        raise ValueError('EDGE_VERSION_PIN')
+    config = tomllib.loads((project / 'config.toml').read_text())
+    if config.get('edge_runtime', {}).get('deno_version') != 2:
+        raise ValueError('EDGE_VERSION_PIN')
+    catalog = json.loads((ROOT / 'scripts/concurrency/linux-operator/linux-image-pins.json').read_bytes())
+    rows = [row for row in catalog['images'] if row['role'] == 'edge_runtime']
+    prefix = 'public.ecr.aws/supabase/edge-runtime:'
+    if len(rows) != 1 or not rows[0]['tag'].startswith(prefix):
+        raise ValueError('EDGE_VERSION_PIN')
+    version = rows[0]['tag'][len(prefix):]
+    if not re.fullmatch(r'v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', version):
+        raise ValueError('EDGE_VERSION_PIN')
+    directory = project / '.temp'
+    if directory.is_symlink():
+        raise ValueError('EDGE_VERSION_PIN')
+    directory.mkdir(mode=0o700, exist_ok=True)
+    linked = directory / 'project-ref'
+    if linked.exists() or linked.is_symlink():
+        raise ValueError('EDGE_VERSION_PIN')
+    target = directory / 'edge-runtime-version'
+    expected = (version + '\n').encode()
+    try:
+        _private_write(target, expected)
+    except FileExistsError:
+        fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_size > 64:
+                raise ValueError('EDGE_VERSION_PIN')
+            if source.read(65).strip() != version.encode():
+                raise ValueError('EDGE_VERSION_PIN')
 
 
 def _public(value):
@@ -250,5 +289,10 @@ def run_start():
 if __name__ == '__main__':
     if len(sys.argv) != 1:
         _public({'status': 'UNAVAILABLE', 'stage': 'ARGUMENTS'})
+        raise SystemExit(2)
+    try:
+        prepare_ci_edge_runtime()
+    except Exception:
+        _public({'status': 'UNAVAILABLE', 'stage': 'EDGE_VERSION_PIN'})
         raise SystemExit(2)
     raise SystemExit(run_start())

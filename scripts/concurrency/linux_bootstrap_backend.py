@@ -187,6 +187,15 @@ def project(io, source, runtime, tools, inputs, inputs_sha):
     config = tomllib.loads(text)
     require(config['project_id'] == PROJECT and config['auth']['additional_redirect_urls'] == ['http://127.0.0.1:58373/**'])
     write_once(target / 'config.toml', text.encode())
+    require(config['edge_runtime']['deno_version'] == 2)
+    pins = image_pins(read_file(source / 'scripts/concurrency/linux-operator/linux-image-pins.json'))
+    edge = next(row for row in pins if row['role'] == 'edge_runtime')
+    prefix = 'public.ecr.aws/supabase/edge-runtime:'
+    require(edge['tag'].startswith(prefix))
+    version = edge['tag'][len(prefix):]
+    require(re.fullmatch(r'v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', version))
+    (target / '.temp').mkdir(mode=0o700)
+    write_once(target / '.temp/edge-runtime-version', (version + '\n').encode())
     jwks = decode(io.run([tools['node']['path'], '-e', NODE_JWK], maximum=16384))
     generated_signing_key(jwks)
     write_once(target / 'signing-keys.json', jwks)

@@ -62,6 +62,7 @@ class Fixture:
                 'amd64ManifestSha256': 'sha256:' + 'a' * 64,
                 'tag': 'public.ecr.aws/supabase/' + role.replace('_', '-') + ':v1'})
         self.package = self.source / 'scripts/concurrency/linux-operator'
+        next(row for row in self.pins if row['role']=='edge_runtime')['tag']='public.ecr.aws/supabase/edge-runtime:v1.77.1'
         self.package.mkdir(parents=True, mode=0o700)
         bodies = {'collect_readiness.py': b'# synthetic external kernel port\n', 'linux_proc.py': b'# parser fixture\n', 'linux_host_contract.py': b'# contract fixture\n',
                   'test_fixture.py': b'# never installed\n',
@@ -282,6 +283,9 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(config['project_id'], C.PROJECT)
         self.assertEqual(config['api']['port'], 58321)
         self.assertEqual(config['local_smtp']['port'], 58324)
+        pin=f.runtime/'local-project/supabase/.temp/edge-runtime-version'
+        self.assertEqual(pin.read_bytes(),b'v1.77.1\n')
+        self.assertFalse((f.source/'supabase/.temp').exists())
         ownership = C.decode((f.runtime / 'ownership.json').read_bytes())
         self.assertEqual(len(ownership['containers']), 8)
         self.assertEqual(ownership['configurationSha256'], C.digest((f.runtime / 'local-project/supabase/config.toml').read_bytes()))
