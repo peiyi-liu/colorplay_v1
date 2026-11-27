@@ -72,9 +72,9 @@
       "sha256": "5bdedfa8d3bc0c23d6d65206e466a7f66fb3c3b4a5925a29263aa29b29f743c7"
     },
     "linux-image-pins.json": {
-      "bytes": 5134,
+      "bytes": 5141,
       "role": "PUBLIC_IMAGE_PINS",
-      "sha256": "b379d7b752de8bc799b7efecbf7dffab54930d47bcc3bdd4107978d9173d1558"
+      "sha256": "58c334baaca6473203d80a15a31c1f89ea4f6b6ae1b9b97de8391164495bc764"
     },
     "linux_cgroup.py": {
       "bytes": 4889,

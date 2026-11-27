@@ -22,7 +22,7 @@ it('actual test-db caller preserves failed start and leaves encrypted evidence i
   expect(result.startCalls).toBe(1);
   expect(result.rawPublic).toBe(false);
   expect(result.cipherExists).toBe(true);
-  expect(result.edgePinVersion).toBe('v1.77.1');
+  expect(result.edgePinVersion).toBe('v1.77.9');
 });
 
 it('two existing CI jobs upload only the exact current encrypted path, never raw or an entire directory', () => {

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "ROOT_PUBLIC_LINUX_IMAGE_PINS",
-  "sourceVersions": "G8_REVIEWED_SOFTWARE_VERSIONS_SAME_AMD64_DIGESTS_SEPARATE",
+  "sourceVersions": "G8_REVIEWED_SOFTWARE_VERSIONS_WITH_M268_EDGE_RUNTIME_V1779_PATCH",
   "images": [
     {
       "role": "db",
@@ -55,12 +55,12 @@
     },
     {
       "role": "edge_runtime",
-      "tag": "public.ecr.aws/supabase/edge-runtime:v1.77.1",
-      "tagManifestSha256": "sha256:645d0e45446181f3e9d87efeef637b494615f32365befff00e2d2b0fe8535fef",
-      "amd64ManifestSha256": "sha256:86b538ff617f02be90a6959bced93644c185ac4fdb7d24ab70ad22ea89893af3",
-      "configDigest": "sha256:4a984fc0315d44a0141749d4851d46ff7ff21e8b57df9a9c460fd6ca1e3caab8",
-      "pinnedReference": "public.ecr.aws/supabase/edge-runtime@sha256:86b538ff617f02be90a6959bced93644c185ac4fdb7d24ab70ad22ea89893af3",
-      "compressedLayerBytes": 392459932,
+      "tag": "public.ecr.aws/supabase/edge-runtime:v1.77.9",
+      "tagManifestSha256": "sha256:6b850a2ccf0bf50ecac9accff8098095cd191c389c2a53c59b857aa0f53a8343",
+      "amd64ManifestSha256": "sha256:9ffce81ecca9abc0967cc5c2ebc4739f9787f7912c7343d93cc7e1102ff94fed",
+      "configDigest": "sha256:8a46f490446b24c6a8258092d717da2a26d87ad3ec7a248277f20bb7fa3d911b",
+      "pinnedReference": "public.ecr.aws/supabase/edge-runtime@sha256:9ffce81ecca9abc0967cc5c2ebc4739f9787f7912c7343d93cc7e1102ff94fed",
+      "compressedLayerBytes": 393015784,
       "platform": "linux/amd64"
     },
     {
@@ -84,7 +84,7 @@
       "platform": "linux/amd64"
     }
   ],
-  "uniqueCompressedLayerBytes": 1216828810,
+  "uniqueCompressedLayerBytes": 1219194863,
   "layerCount": 72,
   "dockerDaemonUsed": false,
   "resourcesCreated": 0,

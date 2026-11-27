@@ -78,7 +78,7 @@ class WrapperTests(unittest.TestCase):
         pin=self.pin_inputs()
         with patch.dict(os.environ,{'CI':'true','GITHUB_JOB':'local-database'}):
             self.module.prepare_ci_edge_runtime()
-            self.assertEqual(pin.read_bytes(),b'v1.77.1\n')
+            self.assertEqual(pin.read_bytes(),b'v1.77.9\n')
             self.assertEqual(pin.stat().st_mode&0o777,0o600)
             self.module.prepare_ci_edge_runtime()
         self.assertFalse(self.calls.exists())
