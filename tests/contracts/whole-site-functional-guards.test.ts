@@ -61,8 +61,8 @@ describe('functional Local scope', () => {
   });
 });
 
-describe('exact new migration124 baseline', () => {
-  it('accepts the fixed124 baseline in both actual guards', async () => {
+describe('exact new migration125 baseline', () => {
+  it('accepts the fixed125 baseline in both actual guards', async () => {
     const current = syntheticScope();
     await expect(
       preflightFunctional(
@@ -79,7 +79,7 @@ describe('exact new migration124 baseline', () => {
       }).success,
     ).toBe(true);
   });
-  it.each([120, 121, 122, 123, 125, true])(
+  it.each([120, 121, 122, 123, 124, 126, true])(
     'rejects migration%i in both active guards',
     async (migrations) => {
       const baseline = { ...syntheticBaseline(), migrations };

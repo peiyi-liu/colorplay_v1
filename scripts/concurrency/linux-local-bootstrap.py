@@ -96,8 +96,10 @@ if not x['kernel'] and not x['exclusive']:os.replace(p+'.colorplay-new',p)
 """
 
 
-def command_operation(args):
+def command_operation(args, data=None):
     if args[:3] == B.DOCKER:
+        if args[3:4] == ['exec'] and type(data) is bytes and data.startswith(b"begin;set local statement_timeout='10s';") and b'ANALYZE public.courses,public.chapters,public.sections,public.subtopics,public.assessment_banks,public.questions,public.review_cards;' in data:
+            return 'DOCKER_EXEC_CONTENT_STATISTICS'
         operations = {('ps',): 'DOCKER_LIST_CONTAINERS', ('volume', 'ls'): 'DOCKER_LIST_VOLUMES',
             ('volume', 'inspect'): 'DOCKER_INSPECT_VOLUMES', ('inspect',): 'DOCKER_INSPECT_CONTAINERS',
             ('info',): 'DOCKER_INFO', ('pull',): 'DOCKER_IMAGE_PULL', ('tag',): 'DOCKER_IMAGE_TAG',
@@ -191,7 +193,7 @@ class NativeIO:
             pass  # Original failure and partial private bytes remain; never overwrite/retry.
 
     def run(self, args, **options):
-        operation = command_operation(args)
+        operation = command_operation(args, options.get('data'))
         self.command_diagnostic = None
         options.pop('checked', None);options.pop('capture_stderr', None)
         try:
@@ -406,6 +408,9 @@ def bootstrap(request_path, approval, ports=None):
         finally:
             D.record(runtime, 'authJwks', jwks_proof)
         C.require(jwks_proof['state'] == 'PASS', 'BOOTSTRAP_JWKS_INVALID')
+        stage = 'content-statistics'
+        B.analyze_content(io, next(c for c in containers if c['role'] == 'db'), state, runtime)
+        stage = 'readback'
         database = B.baseline(io, next(c for c in containers if c['role'] == 'db'), state, runtime)
         C.require(io.run(['/usr/bin/git', 'rev-parse', 'HEAD']).decode().strip() == request['sourceRevision'] and
                   io.run(['/usr/bin/git', 'status', '--porcelain']).strip() == b'', 'BOOTSTRAP_SOURCE_NOT_FROZEN')

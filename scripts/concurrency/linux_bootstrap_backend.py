@@ -155,7 +155,7 @@ def project(io, source, runtime, tools, inputs, inputs_sha):
     target.mkdir(parents=True, mode=0o700)
     (target.parent).chmod(0o700)
     names = [name for name in tracked if name and (name.startswith(('supabase/migrations/', 'supabase/functions/')))]
-    require(sum(name.startswith('supabase/migrations/') and name.endswith('.sql') for name in names) == 124)
+    require(sum(name.startswith('supabase/migrations/') and name.endswith('.sql') for name in names) == 125)
     require(all(not any(p.startswith('.env') for p in Path(name).parts) and '..' not in Path(name).parts for name in names))
     hashes = {}
     for name in names:
@@ -286,6 +286,35 @@ def containers(io, pins, group, runtime):
         raise
     finally:
         D.record(runtime, 'containers', proof)
+
+
+def analyze_content(io, db, state, runtime):
+    """Finish seeded DB preparation before the first business request, without warming an RPC."""
+    counts = {'courses': 1, 'chapters': 6, 'sections': 21, 'subtopics': 21,
+              'assessment_banks': 24, 'questions': 259, 'review_cards': 9}
+    members = ','.join("'%s',(select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text),'[]'::jsonb) from public.%s t)" % (name, name) for name in counts)
+    sizes = ','.join("'%s',(select count(*) from public.%s)" % (name, name) for name in counts)
+    select = "select json_build_object('canonicalSha256',encode(sha256(convert_to(jsonb_build_object(%s)::text,'UTF8')),'hex'),'counts',json_build_object(%s)" % (members, sizes)
+    relations = ','.join("'public.%s'::regclass" % name for name in counts)
+    query = "begin;set local statement_timeout='10s';" + select + ');'
+    query += 'ANALYZE ' + ','.join('public.' + name for name in counts) + ';'
+    query += select + ", 'estimatedRows',(select json_object_agg(relname,reltuples) from pg_class where oid in (" + relations + ')));commit;'
+    url = urllib.parse.urlsplit(state['DB_URL'])
+    require(url.hostname == '127.0.0.1' and url.port == 58322 and url.path == '/postgres', 'BOOTSTRAP_CONTENT_STATISTICS_INVALID')
+    password = urllib.parse.unquote(url.password)
+    raw = docker(io, 'exec', '-i', '--env', 'PGPASSWORD', db['id'], 'psql', '--host', '127.0.0.1', '--port', '5432', '--dbname', 'postgres', '--username', 'postgres', '--no-psqlrc', '--quiet', '--tuples-only', '--no-align', '--set', 'ON_ERROR_STOP=1', data=query.encode(), env={'PGPASSWORD': password})
+    rows = [decode(line) for line in raw.splitlines() if line.strip()]
+    code = 'BOOTSTRAP_CONTENT_STATISTICS_INVALID'
+    require(len(rows) == 2 and all(type(row) is dict for row in rows), code)
+    before, after = rows
+    require(set(before) == {'canonicalSha256', 'counts'} and set(after) == {*before, 'estimatedRows'}, code)
+    require(type(before['canonicalSha256']) is str and re.fullmatch('[a-f0-9]{64}', before['canonicalSha256']) is not None and after['canonicalSha256'] == before['canonicalSha256'], code)
+    require(before['counts'] == after['counts'] == counts and all(type(row['counts'][name]) is int for row in rows for name in counts), code)
+    estimates = after['estimatedRows']
+    require(type(estimates) is dict and set(estimates) == set(counts) and all(type(estimates[name]) in (int, float) and estimates[name] == count for name, count in counts.items()), code)
+    write_once(runtime / 'content-statistics-proof.json', {'result': 'LOCAL_CONTENT_STATISTICS_VERIFIED',
+        'querySha256': digest(query.encode()), 'canonicalSha256': before['canonicalSha256'],
+        'counts': counts, 'estimatedRows': estimates})
 
 
 def baseline(io, db, state, runtime):

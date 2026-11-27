@@ -79,7 +79,7 @@ class Fixture:
         (self.package / 'README.md').write_text('Public fixture only\n')
         package_raw = encoded(manifest)
         (self.package / 'package-manifest.json').write_bytes(package_raw)
-        self.tracked = ['supabase/migrations/%014d.sql' % x for x in range(124)]
+        self.tracked = ['supabase/migrations/%014d.sql' % x for x in range(125)]
         self.tracked += ['supabase/config.toml', 'supabase/templates/email-otp.html', 'supabase/functions/auth-login/index.ts'] + ['supabase/' + p for p in B.SEEDS]
         for name in self.tracked:
             path = self.source / name
@@ -181,9 +181,15 @@ class Fixture:
                 body=(self.runtime/'local-project/supabase/templates/email-otp.html').read_bytes()
                 return b'HTTP/1.1 200 OK\r\nContent-Length: '+str(len(body)).encode()+b'\r\n\r\n'+body
             query = options['data']
+            if query.startswith(b'begin;set local statement_timeout=') and b'ANALYZE ' in query:
+                counts = {'courses': 1, 'chapters': 6, 'sections': 21, 'subtopics': 21,
+                          'assessment_banks': 24, 'questions': 259, 'review_cards': 9}
+                before = {'canonicalSha256': 'c' * 64, 'counts': counts}
+                after = {**before, 'estimatedRows': counts}
+                return encoded(before) + b'\n' + encoded(after)
             assert query.startswith(b'begin read only;') and query.endswith(b'rollback;')
             assert b'PGPASSWORD' not in query and options['env']['PGPASSWORD'] == 'synthetic-password'
-            return encoded({'systemIdentifier': '123456789', 'migrations': 120 if self.bad_baseline else 124,
+            return encoded({'systemIdentifier': '123456789', 'migrations': 120 if self.bad_baseline else 125,
                 'publicTables': 71, 'publicWithoutRls': 0, 'auth': 0, 'profiles': 0, 'classrooms': 0,
                 'xp': 0, 'wallet': 0, 'mediaRuns': 0, 'mediaAssets': 0,
                 'questions': 259, 'publishedQuestions': 258, 'reviewCards': 9, 'hints': 17,

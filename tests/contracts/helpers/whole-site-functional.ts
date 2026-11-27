@@ -29,7 +29,7 @@ export const syntheticScope = () =>
     confirmation: 'LOCAL_WHOLE_SITE_FUNCTIONAL',
   });
 export const syntheticBaseline = () => ({
-  migrations: 124,
+  migrations: 125,
   publicTables: 71,
   publicWithoutRls: 0,
   auth: 0,
