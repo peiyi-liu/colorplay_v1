@@ -1,0 +1,16 @@
+begin;
+set local search_path = public, extensions;
+select no_plan();
+select is(md5(prosrc),'866a449e9174ab6177801aad730219cd','chapter_content_is_available retains the exact canonical SQL body') from pg_proc where oid='public.chapter_content_is_available(uuid)'::regprocedure;
+select ok(prosecdef and provolatile='s' and prolang=(select oid from pg_language where lanname='sql'),'chapter_content_is_available retains SQL/STABLE/SECURITY DEFINER') from pg_proc where oid='public.chapter_content_is_available(uuid)'::regprocedure;
+select ok(proconfig @> array['search_path=pg_catalog, public','join_collapse_limit=4'],'chapter_content_is_available pins search_path and function-local planning') from pg_proc where oid='public.chapter_content_is_available(uuid)'::regprocedure;
+select ok(not has_function_privilege('anon','public.chapter_content_is_available(uuid)','EXECUTE'),'anon cannot call private chapter_content_is_available');
+select ok(not has_function_privilege('authenticated','public.chapter_content_is_available(uuid)','EXECUTE'),'authenticated cannot call private chapter_content_is_available');
+select is(md5(prosrc),'c4dc5556dee057fada826d4700ac1874','learning_progress_for retains the exact canonical SQL body') from pg_proc where oid='public.learning_progress_for(uuid,uuid)'::regprocedure;
+select ok(prosecdef and provolatile='s' and prolang=(select oid from pg_language where lanname='sql'),'learning_progress_for retains SQL/STABLE/SECURITY DEFINER') from pg_proc where oid='public.learning_progress_for(uuid,uuid)'::regprocedure;
+select ok(proconfig @> array['search_path=pg_catalog, public','join_collapse_limit=4'],'learning_progress_for pins search_path and function-local planning') from pg_proc where oid='public.learning_progress_for(uuid,uuid)'::regprocedure;
+select ok(not has_function_privilege('anon','public.learning_progress_for(uuid,uuid)','EXECUTE'),'anon cannot call private learning_progress_for');
+select ok(not has_function_privilege('authenticated','public.learning_progress_for(uuid,uuid)','EXECUTE'),'authenticated cannot call private learning_progress_for');
+select ok(has_function_privilege('authenticated','public.get_student_chapter_map()','EXECUTE'),'student chapter-map entry point remains available');
+select * from finish();
+rollback;
