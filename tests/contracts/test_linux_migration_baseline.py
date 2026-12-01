@@ -16,10 +16,10 @@ import linux_bootstrap_contracts as C
 import linux_project_inputs as I
 import linux_status_contracts as D
 
-NEW_MIGRATION = 'supabase/migrations/20261127000200_student_selector_planning.sql'
-NEW_SHA = '1f5121c3d9068bf3fd2c59fd43457842c13b7aebbf55c86dfb76bb1b4d49e1b6'
-PRIOR_MIGRATION = 'supabase/migrations/20261127000100_teacher_facts_custom_plan.sql'
-PRIOR_SHA = '7a6edaa249cbb81837b51f543f68fb88d542ca05b21fe670fa915dca689dc6b1'
+NEW_MIGRATION = 'supabase/migrations/20261202000100_skip_mastery_for_incomplete_chapter_review.sql'
+NEW_SHA = '514cf55ffa6db6b6ef18672145aab94851659c698c2eff882be1ff25a5c0434a'
+PRIOR_MIGRATION = 'supabase/migrations/20261127000200_student_selector_planning.sql'
+PRIOR_SHA = '1f5121c3d9068bf3fd2c59fd43457842c13b7aebbf55c86dfb76bb1b4d49e1b6'
 
 
 def tracked_source():
@@ -37,7 +37,7 @@ class MigrationBaselineTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.fixture = Fixture(Path(self.temporary.name).resolve())
         self.tracked = tracked_source()
-        self.assertEqual(len(migrate_names(self.tracked)), 125)
+        self.assertEqual(len(migrate_names(self.tracked)), 126)
         self.assertIn(NEW_MIGRATION, self.tracked)
         self.assertIn(PRIOR_MIGRATION, self.tracked)
         self.assertEqual(C.digest((SOURCE / PRIOR_MIGRATION).read_bytes()), PRIOR_SHA)
@@ -56,14 +56,14 @@ class MigrationBaselineTests(unittest.TestCase):
         self.assertEqual(self.fixture.writes, [])
         self.assertEqual(self.fixture.reads, [])
 
-    def test_actual_current_source_projects_all125_without_services(self):
+    def test_actual_current_source_projects_all126_without_services(self):
         try:
             project, _, hashes, _, _ = self.project(self.tracked)
         except C.BootstrapError as error:
-            self.fail('CURRENT_TRACKED_125_REJECTED:' + str(error))
+            self.fail('CURRENT_TRACKED_126_REJECTED:' + str(error))
         self.assertEqual(project, self.fixture.runtime / 'local-project')
         copied = list((project / 'supabase/migrations').glob('*.sql'))
-        self.assertEqual(len(copied), 125)
+        self.assertEqual(len(copied), 126)
         self.assertEqual(hashes[NEW_MIGRATION], NEW_SHA)
         self.assertEqual(hashes[PRIOR_MIGRATION], PRIOR_SHA)
         self.assertEqual(C.digest((project / PRIOR_MIGRATION).read_bytes()), PRIOR_SHA)
@@ -71,13 +71,13 @@ class MigrationBaselineTests(unittest.TestCase):
         I.verify_copied_inputs(project, I.capture_project_inputs(SOURCE, self.tracked))
         self.no_services()
 
-    def test_old124_and_extra126_are_rejected_before_copy_or_services(self):
+    def test_old125_and_extra127_are_rejected_before_copy_or_services(self):
         for delta in (-1, 1):
             with self.subTest(delta=delta), tempfile.TemporaryDirectory() as directory:
                 self.fixture = Fixture(Path(directory).resolve())
                 self.fixture.runtime.mkdir(mode=0o700)
                 names = [name for name in self.tracked if name != NEW_MIGRATION] if delta < 0 else [*self.tracked, 'supabase/migrations/99999999999999_m119_unapproved.sql']
-                self.assertEqual(len(migrate_names(names)), 125 + delta)
+                self.assertEqual(len(migrate_names(names)), 126 + delta)
                 with self.assertRaises(C.BootstrapError) as failure:
                     self.project(names)
                 self.assertEqual(str(failure.exception), 'BOOTSTRAP_ADMISSION_INVALID')
@@ -95,16 +95,16 @@ class MigrationBaselineTests(unittest.TestCase):
         finally:
             sys.path.remove(operator)
         canonical = dict(D.EXPECTED_BASELINE)
-        self.assertEqual(canonical['migrations'], 125)
-        for migrations in (120, 121, 122, 123, 124, 125, 126, True):
+        self.assertEqual(canonical['migrations'], 126)
+        for migrations in (120, 121, 122, 123, 124, 125, 126, 127, True):
             with self.subTest(migrations=migrations):
                 counts = {**canonical, 'migrations': migrations}
                 readback = D.empty_readback()
                 readback['database'] = {'state': 'PASS', 'counts': counts}
-                self.assertEqual(D.safe_readback(readback) is not None, migrations == 125)
+                self.assertEqual(D.safe_readback(readback) is not None, migrations == 126)
                 value = {'systemIdentifier': '123456789', 'baseline': {key: counts[key] for key in ('migrations', 'publicTables', 'publicWithoutRls', *preflight.TABLES)}}
-                if migrations == 125:
-                    self.assertEqual(preflight.snapshot(value, '123456789')['baseline']['migrations'], 125)
+                if migrations == 126:
+                    self.assertEqual(preflight.snapshot(value, '123456789')['baseline']['migrations'], 126)
                 else:
                     with self.assertRaisesRegex(AssertionError, 'FRESH_BASELINE_INVALID'):
                         preflight.snapshot(value, '123456789')
@@ -120,14 +120,14 @@ class MigrationBaselineTests(unittest.TestCase):
             sys.path.remove(operator)
         identity = C.PROJECT + ':123456789:postgres'
         scope = {'databaseIdentitySha256': C.digest(identity.encode())}
-        for migrations in (120, 121, 122, 123, 124, 125, 126, True):
+        for migrations in (120, 121, 122, 123, 124, 125, 126, 127, True):
             with self.subTest(migrations=migrations):
                 row = {'systemIdentifier': '123456789', 'checkedAtDatabaseUtc': '2026-11-19T00:00:00Z',
                        'migrations': migrations, 'publicTables': 71, 'publicWithoutRls': 0,
                        **{key: [] for key in ('auth','profiles','classrooms','memberships','xp_transactions','wallet_transactions')}}
                 with patch.object(module, 'query', return_value=row) as query:
-                    if migrations == 125:
-                        self.assertEqual(module.snapshot(scope)['migrations'], 125)
+                    if migrations == 126:
+                        self.assertEqual(module.snapshot(scope)['migrations'], 126)
                     else:
                         with self.assertRaisesRegex(AssertionError, 'DATABASE_IDENTITY_INVALID'):
                             module.snapshot(scope)
