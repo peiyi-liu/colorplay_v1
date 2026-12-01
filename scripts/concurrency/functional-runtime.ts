@@ -85,7 +85,7 @@ const ownedDirectory = async (path: string) => {
     return fail('FUNCTIONAL_OWNERSHIP_INVALID');
 };
 const baseline = z.strictObject({
-  migrations: z.literal(125),
+  migrations: z.literal(126),
   publicTables: z.literal(71),
   publicWithoutRls: z.literal(0),
   auth: z.literal(0),
