@@ -139,6 +139,7 @@ function repositoryMock() {
       activateNextQuestion,
       createSession,
       finalizeSession,
+      getLearningScope: () => Promise.resolve(null),
       getSession,
       submitAnswer,
     } satisfies QuizRepository,

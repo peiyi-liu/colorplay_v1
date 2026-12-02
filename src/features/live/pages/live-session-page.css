@@ -444,3 +444,19 @@
     min-height: 100px;
   }
 }
+
+.live-student-navigation-notice {
+  position: fixed;
+  z-index: 25;
+  inset-inline: 12px;
+  inset-block-start: max(56px, env(safe-area-inset-top));
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  border: 1px solid #7ea7e5;
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: #edf6ff;
+  background: #101f3b;
+  pointer-events: none;
+}

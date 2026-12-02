@@ -20,7 +20,8 @@ import {
   encouragementFor,
   optionAccessibleName,
 } from '../lib/standing-feedback';
-import { participantView } from '../lib/live-phase-view';
+import { isActiveStudentLive, participantView } from '../lib/live-phase-view';
+import { StudentLiveNavigationGuard } from '../components/student-live-navigation-guard';
 import type { LiveRepository, LiveSessionState } from '../types';
 import './live-session-page.css';
 
@@ -304,7 +305,9 @@ export function LiveSessionPage({
   sessionId: suppliedSessionId,
   repository,
   client,
+  protectNavigation = false,
 }: Readonly<{
+  protectNavigation?: boolean;
   sessionId?: string;
   repository?: LiveRepository;
   client?: SupabaseClient<Database>;
@@ -322,7 +325,7 @@ export function LiveSessionPage({
       <section className="route-panel">
         <h1>課堂挑戰</h1>
         <p role="alert">找不到這場課堂挑戰，或你不是參與者。</p>
-        <Link className="primary-action" to="/app/live/join">
+        <Link className="primary-action" to="/app/live/join?manual=1">
           重新輸入代碼
         </Link>
       </section>
@@ -331,11 +334,17 @@ export function LiveSessionPage({
 
   const state = session.data;
   const view = participantView(state);
+  const navigationGuard = protectNavigation ? (
+    <StudentLiveNavigationGuard
+      active={!state.isHost && isActiveStudentLive(state.state)}
+    />
+  ) : null;
 
   // 雙螢幕模式的題間結果佔滿整個畫面：不顯示 ColorPlay Live／課堂挑戰標題。
   if (view.kind === 'screen-only-result') {
     return (
       <>
+        {navigationGuard}
         <LiveConnectionRecovery {...session} />
         <FullscreenResult
           sessionId={sessionId}
@@ -351,6 +360,7 @@ export function LiveSessionPage({
       aria-labelledby="live-session-title"
       className="live-session-shell scene-night live-guild-raid live-student-arena"
     >
+      {navigationGuard}
       <LiveConnectionRecovery {...session} />
       <StudentLiveStatusBar
         connectionStatus={session.connectionStatus}
@@ -419,7 +429,7 @@ export function LiveSessionPage({
                   ))}
                 </ol>
                 <Link className="primary-action" to="/app">
-                  回章節
+                  回學習大廳
                 </Link>
               </div>
             );
@@ -428,7 +438,7 @@ export function LiveSessionPage({
               <div role="status">
                 <h2>這場挑戰已被取消。</h2>
                 <Link className="primary-action" to="/app">
-                  回章節
+                  回學習大廳
                 </Link>
               </div>
             );
@@ -440,4 +450,8 @@ export function LiveSessionPage({
       })()}
     </section>
   );
+}
+
+export function LiveSessionRoute() {
+  return <LiveSessionPage protectNavigation />;
 }

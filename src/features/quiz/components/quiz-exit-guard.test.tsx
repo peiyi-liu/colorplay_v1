@@ -17,6 +17,7 @@ const createRepository = () => {
       activateNextQuestion: vi.fn(),
       createSession: vi.fn(),
       finalizeSession: vi.fn(),
+      getLearningScope: () => Promise.resolve(null),
       getSession: vi.fn(),
       submitAnswer: vi.fn(),
     } satisfies QuizRepository,

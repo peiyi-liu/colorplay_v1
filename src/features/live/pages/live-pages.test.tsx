@@ -98,6 +98,22 @@ describe('LiveJoinPage', () => {
 });
 
 describe('LiveSessionPage (participant)', () => {
+  it('offers manual code entry after a session cannot be opened', async () => {
+    const getState = vi
+      .fn()
+      .mockRejectedValue(new LiveRepositoryError('NOT_FOUND'));
+    renderWith(
+      <LiveSessionPage
+        client={stubClient()}
+        repository={repositoryWith({ getState })}
+        sessionId={SESSION_ID}
+      />,
+    );
+    expect(
+      await screen.findByRole('link', { name: '重新輸入代碼' }),
+    ).toHaveAttribute('href', '/app/live/join?manual=1');
+  });
+
   it('shows the waiting room with challenge, connection, question, and online status', async () => {
     renderWith(
       <LiveSessionPage

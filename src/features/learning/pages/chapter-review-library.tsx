@@ -29,15 +29,18 @@ export function ChapterReviewLibrary({
   challengeHref,
   currentCardId,
   onEnter,
+  preferredSubtopicId,
   subtopics,
 }: Readonly<{
   artIndexByCardId: ReadonlyMap<string, number>;
   challengeHref: string | null;
   currentCardId: string | null;
   onEnter: (card: ChapterDetailCardView) => void;
+  preferredSubtopicId?: string | null;
   subtopics: readonly ChapterDetailSubtopicView[];
 }>) {
   const initialSubtopic =
+    subtopics.find((subtopic) => subtopic.subtopicId === preferredSubtopicId) ??
     subtopics.find((subtopic) =>
       subtopic.cards.some((card) => card.cardId === currentCardId),
     ) ??

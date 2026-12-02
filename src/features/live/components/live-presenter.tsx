@@ -1,5 +1,11 @@
 import { Icon } from '../../../components/ui/icons';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 
 import {
   createPresenterAudio,
@@ -99,12 +105,15 @@ export function LivePresenter({
 
   const joinCode = readStoredJoinCode(sessionId);
 
-  // Draft 是唯一由本檔直接渲染取消動作的階段（lobby／question 系列各自
-  // 委派給 Hud／Round，兩者都已有自己的退出確認對話框）；沿用同一套
-  // alertdialog 焦點循環，讓「取消挑戰」與其他階段的退出行為一致。
+  // 投影畫面過小時仍須保留主持人取消課堂的入口。Draft 與
+  // 小視窗共用確認視窗，並在關閉時回到真正打開視窗的按鈕。
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const cancelWasOpenRef = useRef(false);
+  const confirmCancel = (event: MouseEvent<HTMLButtonElement>) => {
+    cancelButtonRef.current = event.currentTarget;
+    setConfirmingCancel(true);
+  };
   useEffect(() => {
     if (confirmingCancel) {
       cancelWasOpenRef.current = true;
@@ -144,10 +153,22 @@ export function LivePresenter({
       data-projector-phase={phase}
       role="region"
     >
-      <p className="live-presenter__viewport-warning" role="alert">
-        <strong>投影視窗過小</strong>
-        <span>請縮小瀏覽器畫面比例，或放大視窗後再試。</span>
-      </p>
+      <div className="live-presenter__viewport-warning">
+        <p role="alert">
+          <strong>投影視窗過小</strong>
+          <span>請縮小瀏覽器畫面比例，或放大視窗後再試。</span>
+        </p>
+        {phase !== 'draft' && onCancel ? (
+          <button
+            className="secondary-action"
+            disabled={transitionPending}
+            onClick={confirmCancel}
+            type="button"
+          >
+            退出課堂
+          </button>
+        ) : null}
+      </div>
       {phase === 'lobby' ? (
         <LiveProjectorHud
           joinCode={joinCode}
@@ -263,55 +284,51 @@ export function LivePresenter({
               <button
                 className="live-presenter__cancel"
                 disabled={transitionPending}
-                onClick={() => {
-                  setConfirmingCancel(true);
-                }}
-                ref={cancelButtonRef}
+                onClick={confirmCancel}
                 type="button"
               >
                 取消挑戰
               </button>
             ) : null}
           </footer>
-
-          {confirmingCancel ? (
-            <div
-              aria-labelledby="live-presenter-cancel-title"
-              aria-modal="true"
-              className="live-projector__exit-backdrop"
-              onKeyDown={handleCancelDialogKeyDown}
-              role="alertdialog"
-            >
-              <div className="live-projector__exit-dialog">
-                <Icon name="alert" size={32} />
-                <h2 id="live-presenter-cancel-title">確定取消這場挑戰？</h2>
-                <p>取消後不會產生正式名次或完整正確率。</p>
-                <div>
-                  <button
-                    autoFocus
-                    onClick={() => {
-                      setConfirmingCancel(false);
-                    }}
-                    type="button"
-                  >
-                    返回
-                  </button>
-                  <button
-                    className="live-projector__confirm-exit"
-                    onClick={() => {
-                      setConfirmingCancel(false);
-                      onCancel?.();
-                    }}
-                    type="button"
-                  >
-                    確認取消挑戰
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
         </>
       )}
+      {confirmingCancel ? (
+        <div
+          aria-labelledby="live-presenter-cancel-title"
+          aria-modal="true"
+          className="live-projector__exit-backdrop"
+          onKeyDown={handleCancelDialogKeyDown}
+          role="alertdialog"
+        >
+          <div className="live-projector__exit-dialog">
+            <Icon name="alert" size={32} />
+            <h2 id="live-presenter-cancel-title">確定取消這場挑戰？</h2>
+            <p>取消後不會產生正式名次或完整正確率。</p>
+            <div>
+              <button
+                autoFocus
+                onClick={() => {
+                  setConfirmingCancel(false);
+                }}
+                type="button"
+              >
+                返回
+              </button>
+              <button
+                className="live-projector__confirm-exit"
+                onClick={() => {
+                  setConfirmingCancel(false);
+                  onCancel?.();
+                }}
+                type="button"
+              >
+                確認取消挑戰
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

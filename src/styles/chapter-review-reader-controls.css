@@ -116,7 +116,8 @@
   outline-offset: 2px;
 }
 
-.chapter-review-reader .chapter-review-reader__page-action:disabled {
+.chapter-review-reader .chapter-review-reader__page-action:disabled,
+.chapter-review-reader .review-card__complete-button:disabled {
   border-color: #7f8da5;
   background: #1b2a43;
   color: #b7c3d7;

@@ -78,6 +78,9 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('帳號')).toHaveAttribute('type', 'text');
     expect(screen.getByLabelText('密碼')).toHaveAttribute('type', 'password');
     expect(screen.getAllByRole('button', { name: '登入' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^登入$/u })).toHaveTextContent(
+      /^登入$/u,
+    );
 
     await userEvent.click(screen.getByRole('button', { name: '登入' }));
 

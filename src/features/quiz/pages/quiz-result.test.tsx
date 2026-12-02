@@ -106,6 +106,7 @@ function repository(getSession: QuizRepository['getSession']): QuizRepository {
     activateNextQuestion: vi.fn(),
     createSession: vi.fn(),
     finalizeSession: vi.fn(),
+    getLearningScope: () => Promise.resolve(null),
     getSession,
     submitAnswer: vi.fn(),
   };
@@ -135,12 +136,16 @@ function renderResult(
   extras: Readonly<{
     achievementRepository?: AchievementRepository;
     economyRepository?: EconomyRepository;
+    cachedSession?: QuizSession;
     state?: Record<string, unknown>;
   }> = {},
 ) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
   });
+  if (extras.cachedSession) {
+    client.setQueryData(['quiz', 'session', sessionId], extras.cachedSession);
+  }
   const router = createMemoryRouter(
     [
       {
@@ -222,10 +227,30 @@ describe('QuizResultPage', () => {
       'href',
       `/app/quiz/new?template=${templateId}`,
     );
-    expect(screen.getByRole('link', { name: '回章節' })).toHaveAttribute(
-      'href',
-      '/app',
+    expect(
+      await screen.findByRole('link', { name: '回學習大廳' }),
+    ).toHaveAttribute('href', '/app');
+  });
+
+  it('returns a just-finalized cached section result to its original section', async () => {
+    const chapterId = '21000000-0000-0000-0000-000000000003';
+    const sectionId = '776c7d9d-fa82-bd21-24e0-15f0b14aaa31';
+    const getSession = vi.fn();
+    const getLearningScope = vi
+      .fn()
+      .mockResolvedValue({ chapterId, sectionId });
+    renderResult(
+      { ...repository(getSession), getLearningScope },
+      {
+        cachedSession: { ...completedSession, challengeKind: 'section' },
+      },
     );
+    expect(getSession).not.toHaveBeenCalled();
+    expect(await screen.findByRole('link', { name: '回章節' })).toHaveAttribute(
+      'href',
+      `/app/chapters/${chapterId}?section=${sectionId}`,
+    );
+    expect(getLearningScope).toHaveBeenCalledWith(templateId);
   });
 
   it('explains the authoritative daily decay without inventing Token rewards', async () => {
@@ -275,7 +300,7 @@ describe('QuizResultPage', () => {
     expect(
       screen.getByText('找不到這次挑戰，或你沒有檢視權限。'),
     ).toBeVisible();
-    expect(screen.getByRole('link', { name: '回章節' })).toBeVisible();
+    expect(screen.getByRole('link', { name: '回學習大廳' })).toBeVisible();
   });
 
   it('renders the night victory scene with a decorative banner and loot chest', async () => {

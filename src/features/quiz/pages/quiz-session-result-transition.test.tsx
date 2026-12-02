@@ -191,6 +191,7 @@ describe('quiz finalize to result transition', () => {
           totalScore: 1_000,
           xpAwarded: 750,
         }),
+        getLearningScope: () => Promise.resolve(null),
         getSession,
         submitAnswer: vi.fn(),
       };

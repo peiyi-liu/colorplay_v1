@@ -497,14 +497,16 @@ describe('ChapterDetailPage', () => {
     expect(screen.queryByRole('region', { name: '第三章複習旅程' })).toBeNull();
   });
 
-  it('completes a card through the trusted command', async () => {
+  it('completes a single-page card through the trusted command', async () => {
     const repository = repositoryWith();
     renderPage(repository);
 
     await screen.findByRole('button', { name: '進入複習' });
     await userEvent.click(screen.getByRole('button', { name: '進入複習' }));
     const button = await screen.findByRole('button', { name: '完成複習' });
-    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: '閱讀下一頁' })).toBeDisabled();
+    expect(button).toBeEnabled();
+    await userEvent.click(button);
 
     await waitFor(() => {
       expect(repository.completeReviewCard).toHaveBeenCalledWith(

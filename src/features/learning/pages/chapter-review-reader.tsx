@@ -346,6 +346,7 @@ export function ChapterReviewReader({
     setLayoutRevision((current) => current + 1);
   }, []);
   const readingPercent = Math.round(((pageIndex + 1) / pageCount) * 100);
+  const atLastPage = pageIndex === pageCount - 1;
 
   return (
     <section
@@ -549,7 +550,10 @@ export function ChapterReviewReader({
                   aria-label="完成複習"
                   className="primary-action review-card__complete-button"
                   data-primary-action="true"
-                  disabled={pending}
+                  aria-describedby={
+                    atLastPage ? undefined : 'review-completion-hint'
+                  }
+                  disabled={pending || !atLastPage}
                   onClick={onComplete}
                   type="button"
                 >
@@ -568,6 +572,11 @@ export function ChapterReviewReader({
                 </button>
               )}
             </div>
+            {!completed && !atLastPage ? (
+              <p className="visually-hidden" id="review-completion-hint">
+                請先翻到最後一頁再完成複習。
+              </p>
+            ) : null}
             {completeError ? <p role="alert">{completeError}</p> : null}
           </footer>
         </article>

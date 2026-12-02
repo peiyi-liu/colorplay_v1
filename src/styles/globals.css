@@ -10078,6 +10078,7 @@ select#dashboard-classroom {
 
 .auth-portal .login-form__portal label {
   border-radius: 0;
+  color: var(--pixel-window-muted);
 }
 
 .auth-portal .login-form__portal label[data-active='true'] {

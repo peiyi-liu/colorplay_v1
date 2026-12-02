@@ -551,3 +551,52 @@ test('reduced motion clears named presenter keyframes', async ({ page }) => {
     ),
   ).toBe('none');
 });
+
+test('teacher exit confirmation overlays the question and restores focus after Escape', async ({
+  page,
+}) => {
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1024, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(
+      '/dev-harness/live-presenter.html?scenario=question-boundary',
+    );
+    const exit = page.getByRole('button', { name: '退出', exact: true });
+    await exit.click();
+    const dialog = page.getByRole('alertdialog', {
+      name: '確定退出 Live 課堂？',
+    });
+    await expect(
+      dialog.getByRole('button', { name: '繼續課堂' }),
+    ).toBeInViewport();
+    const message = dialog.getByRole('heading');
+    const center = await message.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return (box.top + box.bottom) / 2 / window.innerHeight;
+    });
+    expect(center).toBeGreaterThan(0.25);
+    expect(center).toBeLessThan(0.6);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(exit).toBeFocused();
+  }
+});
+
+test('teacher can open the exit confirmation after rotating to a narrow phone viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 812, height: 375 });
+  await page.goto(
+    '/dev-harness/live-presenter.html?scenario=question-boundary',
+  );
+  await expect(page.getByText('投影視窗過小')).toBeVisible();
+  const exit = page.getByRole('button', { name: '退出課堂', exact: true });
+  await exit.click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog.getByRole('button', { name: '返回' })).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(exit).toBeFocused();
+});
