@@ -4500,6 +4500,10 @@ export type Database = {
         }[]
       }
       get_student_chapter_map: { Args: never; Returns: Json }
+      get_student_chapter_review_snapshot: {
+        Args: { p_chapter_id: string }
+        Returns: Json
+      }
       grant_next_chapter_if_completed: {
         Args: { p_source_chapter_id: string; p_user_id: string }
         Returns: undefined

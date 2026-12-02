@@ -99,7 +99,7 @@ export const requireFunctionalReady = (scope: FunctionalScope) => {
   if (!readyScopes.has(scope)) return fail('FUNCTIONAL_PREFLIGHT_FAILED');
 };
 const counts = z.strictObject({
-  migrations: z.literal(125),
+  migrations: z.literal(128),
   publicTables: z.literal(71),
   publicWithoutRls: z.literal(0),
   auth: z.literal(0),
