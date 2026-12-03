@@ -152,6 +152,10 @@ export type QuizQuestion = Readonly<{
   startedAt: string | null;
   version: number;
 }>;
+export type QuizLearningScope = Readonly<{
+  chapterId: string;
+  sectionId: string | null;
+}>;
 export type QuizSession = Readonly<{
   answeredCount: number;
   challengeKind: z.infer<typeof challengeKindSchema>;
@@ -358,6 +362,7 @@ export type QuizRepository = Readonly<{
     clientRequestId: string,
   ): Promise<QuizSession>;
   finalizeSession(sessionId: string): Promise<QuizFinalResult>;
+  getLearningScope(templateId: string): Promise<QuizLearningScope | null>;
   getSession(sessionId: string): Promise<QuizSession>;
   submitAnswer(
     sessionQuestionId: string,
@@ -420,6 +425,18 @@ export function createQuizRepository(
         throw new QuizRepositoryError('SESSION_NOT_FOUND');
       }
       return sessionFromStateRows(data);
+    },
+
+    async getLearningScope(templateId) {
+      const { data: template } = await client
+        .from('quiz_templates')
+        .select('chapter_id, section_id')
+        .eq('id', templateId)
+        .retry(false)
+        .maybeSingle();
+      return template
+        ? { chapterId: template.chapter_id, sectionId: template.section_id }
+        : null;
     },
 
     async submitAnswer(sessionQuestionId, selectedOptionId, idempotencyKey) {

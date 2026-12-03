@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { turnToLastReviewPage } from './helpers/review-card-walk';
 
 import { GENERATED_CORRECT_ANSWERS } from '../fixtures/question-answers.generated';
 import { TEST_USERS } from '../fixtures/users';
@@ -181,6 +182,7 @@ async function completeEveryReviewCard(page: Page): Promise<number> {
     const button = page.getByRole('button', { name: '完成複習' }).first();
     if (await button.isVisible().catch(() => false)) {
       const article = button.locator('xpath=ancestor::article[1]');
+      await turnToLastReviewPage(article);
       await button.click();
       await expect(article.getByRole('status')).toHaveText('已完成複習');
       completionCount += 1;

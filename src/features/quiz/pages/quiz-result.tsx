@@ -66,9 +66,20 @@ export function QuizResultPage({
     ...quizReadQueryOptions,
   });
 
-  if (sessionQuery.isPending) return <RouteLoading withinMain />;
-
   const session = sessionQuery.data;
+  const templateId =
+    session?.status === 'completed' &&
+    session.gameRulesVersion !== '2026-07-progress-1'
+      ? session.templateId
+      : null;
+  const scopeQuery = useQuery({
+    enabled: Boolean(templateId),
+    queryFn: () =>
+      templateId ? repository.getLearningScope(templateId) : null,
+    queryKey: ['quiz', 'learning-scope', templateId],
+  });
+
+  if (sessionQuery.isPending) return <RouteLoading withinMain />;
   if (sessionQuery.isError || !session || session.status !== 'completed') {
     const message =
       sessionQuery.error instanceof Error
@@ -79,7 +90,7 @@ export function QuizResultPage({
         <h1>無法顯示結果</h1>
         <p role="alert">{message}</p>
         <Link className="primary-action" data-primary-action="true" to="/app">
-          回章節
+          回學習大廳
         </Link>
       </section>
     );
@@ -101,6 +112,10 @@ export function QuizResultPage({
   const isSectionChallenge = session.challengeKind === 'section';
   const isRemediation = session.gameRulesVersion === '2026-07-progress-1';
   const challengeLabel = quizChallengeLabel(session);
+  const scope = scopeQuery.data;
+  const returnTarget = scope
+    ? `/app/chapters/${scope.chapterId}${scope.sectionId ? `?section=${scope.sectionId}` : ''}`
+    : '/app';
 
   return (
     <section
@@ -222,9 +237,13 @@ export function QuizResultPage({
             >
               再玩一次
             </Link>
-            <Link className="secondary-action" to="/app">
-              回章節
-            </Link>
+            {scopeQuery.isLoading ? (
+              <span role="status">正在確認章節…</span>
+            ) : (
+              <Link className="secondary-action" to={returnTarget}>
+                {scope ? '回章節' : '回學習大廳'}
+              </Link>
+            )}
           </>
         )}
       </nav>

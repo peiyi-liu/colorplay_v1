@@ -4,7 +4,21 @@
 // 任何轉換。第二份投影規則副本是缺陷，不是風格選擇。
 
 import type { LiveTransitionName } from '../hooks/use-live-commands';
-import type { LivePodiumEntry, LiveSessionState } from '../types';
+import type {
+  LivePodiumEntry,
+  LiveSessionState,
+  LiveSessionStateName,
+} from '../types';
+
+export const activeStudentLiveStates = [
+  'lobby',
+  'question_open',
+  'question_feedback',
+  'paused',
+] as const satisfies readonly LiveSessionStateName[];
+
+export const isActiveStudentLive = (state: LiveSessionStateName): boolean =>
+  activeStudentLiveStates.some((activeState) => activeState === state);
 import { tick } from './live-clock';
 
 export type ParticipantOption = Readonly<{

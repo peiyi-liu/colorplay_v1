@@ -149,7 +149,10 @@ describe('LivePresenter lobby', () => {
     expect(screen.getByRole('button', { name: '開始遊戲' })).toBeVisible();
     expect(screen.getByRole('button', { name: '音效' })).toBeVisible();
     expect(screen.getByRole('button', { name: '退出' })).toBeVisible();
-    expect(screen.getAllByRole('button')).toHaveLength(3);
+    expect(
+      within(screen.getByLabelText('Live 課堂控制')).getAllByRole('button'),
+    ).toHaveLength(3);
+    expect(screen.getByRole('button', { name: '退出課堂' })).toBeEnabled();
   });
 
   it('shows the actual frozen count when fewer than twenty questions are available', () => {

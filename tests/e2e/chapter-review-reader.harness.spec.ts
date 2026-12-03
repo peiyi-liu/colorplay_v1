@@ -74,6 +74,7 @@ for (const viewport of reviewReaderViewports) {
     await expect(next).toBeEnabled();
     await expect(pageCount).not.toContainText('第 1 / 1 頁');
     await expect(complete).toBeVisible();
+    await expect(complete).toBeDisabled();
     await expect(complete).toContainText(/\d+%/u);
 
     const metrics = await reader.evaluate((element) => {

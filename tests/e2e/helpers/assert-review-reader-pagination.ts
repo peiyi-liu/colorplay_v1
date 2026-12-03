@@ -156,7 +156,12 @@ export async function assertCompleteReviewReaderPagination(
       }
     }
 
-    if (await next.isDisabled()) break;
+    const complete = reader.getByRole('button', { name: '完成複習' });
+    if (await next.isDisabled()) {
+      await expect(complete).toBeEnabled();
+      break;
+    }
+    await expect(complete).toBeDisabled();
     const before = await pages.allTextContents();
     await next.click();
     await expect.poll(() => pages.allTextContents()).not.toEqual(before);

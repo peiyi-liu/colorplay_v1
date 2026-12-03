@@ -191,3 +191,16 @@ test('route back button shares the Live status row without covering its content'
     expect(coversItem).toBe(false);
   }
 });
+
+test('student stays in a running Live session when using the app Back control on mobile', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(PAGE);
+  await expect(page.getByRole('group', { name: '答案選項' })).toBeVisible();
+  await page.getByRole('button', { name: '返回前一頁' }).click();
+  await expect(
+    page.getByText('Live 課堂進行中，請等主持人結束後再離開。'),
+  ).toBeVisible();
+  await expect(page.getByRole('group', { name: '答案選項' })).toBeVisible();
+});

@@ -98,6 +98,7 @@ const fixtureRepository = (kind: QuizResultHarnessKind): QuizRepository => {
     createSession: () => Promise.resolve(session),
     finalizeSession: () =>
       Promise.reject(new Error('dev harness: not available')),
+    getLearningScope: () => Promise.resolve(null),
     getSession: () => Promise.resolve(session),
     submitAnswer: () => Promise.reject(new Error('dev harness: not available')),
   };

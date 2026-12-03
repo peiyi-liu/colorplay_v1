@@ -78,6 +78,16 @@ export async function selectReviewSubtopic(
   }
 }
 
+export async function turnToLastReviewPage(card: Locator) {
+  const next = card.getByRole('button', { exact: true, name: '閱讀下一頁' });
+  if ((await next.count()) === 0) return;
+  for (let pageIndex = 0; pageIndex < 100; pageIndex += 1) {
+    if (await next.isDisabled()) return;
+    await next.click();
+  }
+  throw new Error('REVIEW_CARD_FINAL_PAGE_NOT_REACHED');
+}
+
 export async function completeReviewCard(
   card: Locator,
   observe?: ReviewObserver,
@@ -91,6 +101,7 @@ export async function completeReviewCard(
     const completed = await completionStatus.isVisible();
     trace.returned({ matched: completed });
     if (!completed) {
+      await turnToLastReviewPage(card);
       trace.enter('COMPLETION_CLICK');
       await card.getByRole('button', { exact: true, name: '完成複習' }).click();
       trace.returned();

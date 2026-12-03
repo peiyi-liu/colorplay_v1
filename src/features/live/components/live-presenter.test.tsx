@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -246,7 +246,9 @@ describe('LivePresenter', () => {
     expect(screen.getByRole('button', { name: '下一題' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '音效' })).toBeVisible();
     expect(screen.getByRole('button', { name: '退出' })).toBeVisible();
-    expect(screen.getAllByRole('button')).toHaveLength(5);
+    const controls = within(screen.getByLabelText('Live 課堂控制'));
+    expect(controls.getAllByRole('button')).toHaveLength(5);
+    expect(screen.getByRole('button', { name: '退出課堂' })).toBeEnabled();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: '暫停時間' }));

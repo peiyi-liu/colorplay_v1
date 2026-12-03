@@ -134,6 +134,7 @@ export function LiveSessionPageHarness() {
             element={
               <LiveSessionPage
                 client={harnessClient()}
+                protectNavigation
                 repository={repositoryFor(state)}
                 sessionId={SESSION_ID}
               />

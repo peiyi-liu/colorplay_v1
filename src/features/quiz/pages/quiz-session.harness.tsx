@@ -76,6 +76,7 @@ function fixtureRepository(
     createSession: () => Promise.resolve(session),
     finalizeSession: () =>
       Promise.reject(new Error('dev-harness: finalize is not available')),
+    getLearningScope: () => Promise.resolve(null),
     getSession: () => Promise.resolve(session),
     submitAnswer: () =>
       Promise.reject(

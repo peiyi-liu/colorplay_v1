@@ -28,6 +28,7 @@ const mistake = {
   subtopicTitle: title,
 };
 const resultRepository = {
+  getLearningScope: () => Promise.resolve(null),
   getSession: vi.fn().mockResolvedValue({
     answeredCount: 1,
     challengeKind: 'chapter',

@@ -250,10 +250,9 @@ export function LoginPage() {
               data-acceptance-target
               data-primary-action="true"
               disabled={isSubmitting}
-              aria-label={isSubmitting ? '登入中…' : '登入'}
               type="submit"
             >
-              {isSubmitting ? '進入中…' : '進入王國'}
+              {isSubmitting ? '登入中…' : '登入'}
             </button>
           </div>
           <div className="login-form__links">

@@ -9,6 +9,7 @@ import { createStudentReviewDiagnostics } from '../../scripts/concurrency/capaci
 
 const active = vi.hoisted(() => ({
   failure: '',
+  readerTurns: 0,
   trace: [] as string[],
   sentinel: new TypeError('PRIVATE_SELECTOR_TITLE_AUTH_NOT_PERSISTED'),
 }));
@@ -31,14 +32,31 @@ const locator = (kind: string) => ({
   first: () => locator('CHOICES_READY'),
   nth: () => locator('CHOICE_READY'),
   filter: () => locator('COMPLETION_STATUS'),
-  getByRole: (role: string) =>
-    locator(
+  getByRole: (role: string, options?: { name?: string }) => {
+    if (role === 'button' && options?.name === '閱讀下一頁') {
+      return {
+        count: async () => {
+          await action('READER_PAGE_COUNT');
+          return 1;
+        },
+        isDisabled: async () => {
+          await action('READER_PAGE_STATE');
+          return active.readerTurns === 0;
+        },
+        click: async () => {
+          await action('READER_PAGE_NEXT');
+          active.readerTurns -= 1;
+        },
+      };
+    }
+    return locator(
       role === 'status'
         ? 'COMPLETION_STATUS'
         : kind === 'NAV'
           ? 'SECTION'
           : 'COMPLETION_CLICK',
-    ),
+    );
+  },
   count: async () => {
     await action('CHOICES_COUNT');
     return 1;
@@ -75,6 +93,7 @@ const page = {
 } as unknown as Page;
 const reset = (failure = '') => {
   active.failure = failure;
+  active.readerTurns = 0;
   active.trace = [];
 };
 const walk = (observe?: Parameters<typeof walkReviewCards>[5]) =>
@@ -155,6 +174,8 @@ describe('actual review walker failure boundaries', () => {
       'ENTER',
       'ARTICLE',
       'COMPLETION_STATUS',
+      'READER_PAGE_COUNT',
+      'READER_PAGE_STATE',
       'COMPLETION_CLICK',
       'COMPLETION_CONFIRMED',
       'BACK',
@@ -171,11 +192,30 @@ describe('actual review walker failure boundaries', () => {
       'ENTER',
       'ARTICLE',
       'COMPLETION_STATUS',
+      'READER_PAGE_COUNT',
+      'READER_PAGE_STATE',
       'COMPLETION_CLICK',
       'COMPLETION_CONFIRMED',
       'BACK',
     ]);
   });
+  it('turns every remaining reader page before the explicit completion click', async () => {
+    reset();
+    active.readerTurns = 2;
+    await completeReviewCard(locator('ARTICLE') as unknown as Locator);
+    expect(active.trace).toEqual([
+      'COMPLETION_STATUS',
+      'READER_PAGE_COUNT',
+      'READER_PAGE_STATE',
+      'READER_PAGE_NEXT',
+      'READER_PAGE_STATE',
+      'READER_PAGE_NEXT',
+      'READER_PAGE_STATE',
+      'COMPLETION_CLICK',
+      'COMPLETION_CONFIRMED',
+    ]);
+  });
+
   it('retains invalid section sentinel and existing completed-card no-click behavior', async () => {
     reset();
     const diagnostic = createStudentReviewDiagnostics(1);

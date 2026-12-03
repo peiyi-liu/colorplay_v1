@@ -101,8 +101,8 @@ export function createAppRouter() {
                   path: '/app/live/join',
                   lazy: async () => {
                     const module =
-                      await import('../../features/live/pages/live-join-page');
-                    return { Component: module.LiveJoinPage };
+                      await import('../../features/live/pages/student-live-join-route');
+                    return { Component: module.StudentLiveJoinRoute };
                   },
                 },
                 {
@@ -110,7 +110,7 @@ export function createAppRouter() {
                   lazy: async () => {
                     const module =
                       await import('../../features/live/pages/live-session-page');
-                    return { Component: module.LiveSessionPage };
+                    return { Component: module.LiveSessionRoute };
                   },
                 },
                 {

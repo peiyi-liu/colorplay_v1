@@ -5,7 +5,7 @@ import {
   tapReviewReader,
 } from '../lib/review-readiness-diagnostics';
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 import '../../../styles/chapter-archive.css';
 import '../../../styles/chapter-archive-controls.css';
@@ -118,6 +118,7 @@ export function ChapterDetailPageView({
   completePending,
   onCompleteCard,
   onRetry,
+  preferredSectionId,
   repository,
   viewModel,
 }: Readonly<{
@@ -127,6 +128,7 @@ export function ChapterDetailPageView({
     input: Readonly<{ requestId: string; reviewCardId: string }>,
   ) => void;
   onRetry: (target: ChapterDetailRetryTarget) => void;
+  preferredSectionId?: string | null;
   repository?: LearningRepository;
   viewModel: ChapterDetailViewModel;
 }>) {
@@ -182,6 +184,9 @@ export function ChapterDetailPageView({
     allCards.find((card) => !card.completed) ?? allCards[0] ?? null;
   const readingCard = allCards.find((card) => card.cardId === readingCardId);
   const subtopics = chapter.sections.flatMap((section) => section.subtopics);
+  const preferredSubtopic = chapter.sections.find(
+    (section) => section.sectionId === preferredSectionId,
+  )?.subtopics[0];
   const readingSubtopic = readingCard
     ? subtopics.find((subtopic) =>
         subtopic.cards.some((card) => card.cardId === readingCard.cardId),
@@ -289,6 +294,8 @@ export function ChapterDetailPageView({
         onEnter={(card) => {
           setReadingCardId(card.cardId);
         }}
+        key={preferredSubtopic?.subtopicId ?? chapter.chapterId}
+        preferredSubtopicId={preferredSubtopic?.subtopicId ?? null}
         subtopics={subtopics}
       />
       {completeError ? <p role="alert">{completeError}</p> : null}
@@ -304,6 +311,7 @@ export function ChapterDetailPage({
   repository?: LearningRepository;
 }>) {
   const params = useParams();
+  const [searchParams] = useSearchParams();
   const chapterId = suppliedChapterId ?? params.chapterId ?? '';
   const chapterMap = useStudentChapterMap();
   const entry = chapterMap.data?.chapters.find(
@@ -380,6 +388,7 @@ export function ChapterDetailPage({
       onRetry={(target) => {
         retryActions[target]();
       }}
+      preferredSectionId={searchParams.get('section')}
       {...(repository ? { repository } : {})}
       viewModel={viewModel}
     />
