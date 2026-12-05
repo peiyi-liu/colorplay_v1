@@ -24,7 +24,9 @@ it('requires exact-artifact authentication proof before assigning the Staging al
   const proof = workflow.indexOf(
     'pnpm exec tsx scripts/release/staging-artifact-auth.ts',
   );
-  const alias = workflow.indexOf('pnpm exec vercel alias set');
+  const alias = workflow.indexOf(
+    'pnpm exec tsx scripts/release/staging-artifact-routing.ts assign',
+  );
   expect(deploy).toBeGreaterThan(0);
   expect(functions).toBeGreaterThan(deploy);
   expect(proof).toBeGreaterThan(functions);
@@ -32,6 +34,9 @@ it('requires exact-artifact authentication proof before assigning the Staging al
   expect(workflow).toContain('STAGING_AUTH_EXPECTED_SHA: ${{ github.sha }}');
   expect(workflow.slice(proof, alias)).not.toContain('continue-on-error');
   expect(workflow.slice(proof, alias)).not.toContain('always()');
+  expect(workflow.slice(proof, alias)).toContain(
+    'STAGING_DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}',
+  );
 });
 
 it('reports a safe Vercel API stage when the CLI fails before browser launch', async () => {
