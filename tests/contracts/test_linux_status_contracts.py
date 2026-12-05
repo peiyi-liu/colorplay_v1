@@ -122,7 +122,7 @@ class CryptoTests(unittest.TestCase):
 
 
     def test_parent_database_pass_requires_complete_exact_baseline(self):
-        canonical={'migrations':128,'publicTables':71,'publicWithoutRls':0,'auth':0,'profiles':0,'classrooms':0,'xp':0,'wallet':0,'mediaRuns':0,'mediaAssets':0,'questions':259,'publishedQuestions':258,'reviewCards':9,'hints':17,'blooks':20,'quizTemplates':26}
+        canonical={'migrations':129,'publicTables':71,'publicWithoutRls':0,'auth':0,'profiles':0,'classrooms':0,'xp':0,'wallet':0,'mediaRuns':0,'mediaAssets':0,'questions':259,'publishedQuestions':258,'reviewCards':9,'hints':17,'blooks':20,'quizTemplates':26}
         readback=D.empty_readback();readback['database']={'state':'PASS','counts':canonical}
         value={'result':'FAILED','code':'BOOTSTRAP_BASELINE_INVALID','readback':readback}
         self.assertIsNotNone(S.safe_bootstrap_outcome(value))
