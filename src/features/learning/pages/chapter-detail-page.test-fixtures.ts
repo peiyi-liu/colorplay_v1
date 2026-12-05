@@ -83,6 +83,7 @@ export const chapterEntrySectionsFixture =
     {
       sectionId: 'cd732278-0bfe-1293-19e1-338db3fe6a3c',
       quizTemplateId: '26000000-0000-0000-0000-000000003101',
+      challengeReview: { completed: 1, required: 10, canStart: false },
       sortOrder: 1,
       stableCode: 'sheet-3-1',
       subtopics: [
@@ -216,6 +217,7 @@ export const chapterReviewSectionsFixture = (
   const base: ChapterReviewSection = {
     sectionId: 'cd732278-0bfe-1293-19e1-338db3fe6a3c',
     quizTemplateId: '26000000-0000-0000-0000-000000003101',
+    challengeReview: { completed: 1, required: 2, canStart: false },
     sortOrder: 1,
     stableCode: 'sheet-3-1',
     subtopics: [

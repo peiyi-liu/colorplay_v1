@@ -107,12 +107,32 @@ export function QuizSessionPage({
       );
       void navigate(`/app/quiz/${createdSession.sessionId}`, { replace: true });
     },
+    onError: (error) => {
+      if (
+        error instanceof QuizRepositoryError &&
+        error.code === 'SECTION_REVIEW_REQUIRED'
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: learningKeys.chapterReview(),
+        });
+      }
+    },
   });
 
   const lockedCreation =
     createMutation.isError &&
     createMutation.error instanceof QuizRepositoryError &&
     createMutation.error.code === 'CHAPTER_LOCKED';
+  const sectionReviewRequired =
+    createMutation.isError &&
+    createMutation.error instanceof QuizRepositoryError &&
+    createMutation.error.code === 'SECTION_REVIEW_REQUIRED';
+  const sectionScope = useQuery({
+    queryKey: ['quiz', 'learning-scope', templateId],
+    queryFn: () =>
+      templateId ? repository.getLearningScope(templateId) : null,
+    enabled: isNewSession && sectionReviewRequired && Boolean(templateId),
+  });
   const chapterMap = useStudentChapterMap(undefined, lockedCreation);
   const lockedChapter =
     lockedCreation && templateId
@@ -320,6 +340,31 @@ export function QuizSessionPage({
   }
 
   if (isNewSession && createMutation.isError) {
+    if (sectionReviewRequired) {
+      const scope = sectionScope.data;
+      return (
+        <section className="quiz-message-panel">
+          <h1>小節挑戰尚未解鎖</h1>
+          <p role="alert">{quizActionErrorMessage(createMutation.error)}</p>
+          {scope?.sectionId ? (
+            <Link
+              className="primary-action"
+              data-primary-action="true"
+              to={`/app/chapters/${scope.chapterId}?section=${scope.sectionId}`}
+            >
+              回小節複習
+            </Link>
+          ) : sectionScope.isPending ? (
+            <p role="status">正在確認小節…</p>
+          ) : (
+            <Link className="primary-action" to="/app">
+              回學習大廳
+            </Link>
+          )}
+        </section>
+      );
+    }
+
     if (lockedCreation) {
       if (chapterMap.isPending || lockedChapter) {
         return <RouteLoading withinMain />;

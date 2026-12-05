@@ -94,6 +94,7 @@ const mapResult = (entry = chapterMapEntry()) =>
 
 const sections = [
   {
+    challengeReview: { completed: 1, required: 2, canStart: false },
     sectionId: 'cd732278-0bfe-1293-19e1-338db3fe6a3c',
     quizTemplateId: '26000000-0000-0000-0000-000000003101',
     sortOrder: 1,
@@ -302,10 +303,12 @@ describe('ChapterDetailPage', () => {
       'href',
       '/app/quiz/new?template=26000000-0000-0000-0000-000000000003',
     );
-    expect(screen.getByRole('link', { name: '小節挑戰' })).toHaveAttribute(
-      'href',
-      '/app/quiz/new?template=26000000-0000-0000-0000-000000003101',
-    );
+    expect(
+      screen.getByRole('button', {
+        name: '小節挑戰（還有 1 張必修複習卡未完成）',
+      }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('link', { name: '小節挑戰' })).toBeNull();
     expect(screen.queryByText('開始挑戰')).not.toBeInTheDocument();
     expect(
       screen.getByRole('region', {
@@ -396,11 +399,10 @@ describe('ChapterDetailPage', () => {
     expect(within(footer).queryByLabelText('章節進度')).toBeNull();
     expect(within(footer).queryByText(/挑戰/u)).not.toBeInTheDocument();
     expect(
-      within(subtopicMenu).getByRole('link', { name: '小節挑戰' }),
-    ).toHaveAttribute(
-      'href',
-      '/app/quiz/new?template=26000000-0000-0000-0000-000000003101',
-    );
+      within(subtopicMenu).getByRole('button', {
+        name: '小節挑戰（還有 9 張必修複習卡未完成）',
+      }),
+    ).toBeDisabled();
     expect(
       within(subtopicMenu).getByRole('link', { name: '章節總挑戰' }),
     ).toHaveAttribute(

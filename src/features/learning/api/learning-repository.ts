@@ -53,6 +53,13 @@ const chapterReviewSchema = z.array(
   z.object({
     id: uuidString,
     quiz_template_id: uuidString.nullable(),
+    challenge_review: z
+      .object({
+        completed: z.number().int().nonnegative(),
+        required: z.number().int().nonnegative(),
+        can_start: z.boolean(),
+      })
+      .optional(),
     sort_order: z.number().int().nonnegative(),
     stable_code: z.string().min(1),
     subtopics: z.array(
@@ -167,7 +174,14 @@ export type ChapterReviewSubtopic = Readonly<{
   title: string;
 }>;
 
+export type SectionChallengeReview = Readonly<{
+  completed: number;
+  required: number;
+  canStart: boolean;
+}>;
+
 export type ChapterReviewSection = Readonly<{
+  challengeReview?: SectionChallengeReview;
   quizTemplateId: string | null;
   sectionId: string;
   sortOrder: number;
@@ -311,6 +325,15 @@ export function createLearningRepository(
       if (error) throw toLearningReadError(error, status);
       const sections = parseWith(chapterReviewSchema, data);
       return sections.map((section) => ({
+        ...(section.challenge_review
+          ? {
+              challengeReview: {
+                completed: section.challenge_review.completed,
+                required: section.challenge_review.required,
+                canStart: section.challenge_review.can_start,
+              },
+            }
+          : {}),
         quizTemplateId: section.quiz_template_id,
         sectionId: section.id,
         sortOrder: section.sort_order,

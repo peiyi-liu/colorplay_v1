@@ -209,6 +209,7 @@ export function deriveChapterDetailViewModel(
             media: card.media,
             title: card.title,
           })),
+          challengeReview: section.challengeReview ?? null,
           mastery: row?.mastery ?? null,
           quizTemplateId: section.quizTemplateId,
           reviewCompleted: row?.reviewCompleted ?? 0,

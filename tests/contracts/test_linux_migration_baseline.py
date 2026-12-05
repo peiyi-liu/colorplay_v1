@@ -16,7 +16,7 @@ import linux_bootstrap_contracts as C
 import linux_project_inputs as I
 import linux_status_contracts as D
 
-MIGRATION_COUNT = 128
+MIGRATION_COUNT = 129
 MIGRATION_DIR = 'supabase/migrations/'
 PINNED_MIGRATIONS = {
     MIGRATION_DIR + '20261127000100_teacher_facts_custom_plan.sql':
@@ -29,9 +29,11 @@ PINNED_MIGRATIONS = {
         'd3fe277ac8cad39ea049e86ae146d952af62a65fc51133b48153baa4747d27c0',
     MIGRATION_DIR + '20261202071842_live_submit_contention.sql':
         'f91118df5bf211e8d8ef6b687dea8414a60a1ba557809998987900cadecb7f26',
+    MIGRATION_DIR + '20261205000100_section_challenge_required_review.sql':
+        'dd4474d5350db24da5e865a96297663350467123b7782328cf55b6a71aa69288',
 }
-LATEST_MIGRATION = MIGRATION_DIR + '20261202071842_live_submit_contention.sql'
-INVALID_COUNTS = (120, 121, 122, 123, 124, 125, 126, 127, 129, True)
+LATEST_MIGRATION = MIGRATION_DIR + '20261205000100_section_challenge_required_review.sql'
+INVALID_COUNTS = (120, 121, 122, 123, 124, 125, 126, 127, 128, 130, True)
 
 
 def tracked_source():

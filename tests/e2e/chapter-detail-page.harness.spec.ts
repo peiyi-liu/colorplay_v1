@@ -67,8 +67,13 @@ for (const viewport of [
       }),
     ).toHaveAttribute('aria-current', 'true');
     await expect(
+      subtopicMenu.getByRole('button', {
+        name: '小節挑戰（還有 9 張必修複習卡未完成）',
+      }),
+    ).toBeDisabled();
+    await expect(
       subtopicMenu.getByRole('link', { name: '小節挑戰' }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       subtopicMenu.getByRole('link', { name: '章節總挑戰' }),
     ).toBeVisible();
