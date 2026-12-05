@@ -7,6 +7,7 @@ export type QuizRepositoryErrorCode =
   | 'SESSION_INCOMPLETE'
   | 'SESSION_NOT_FOUND'
   | 'RATE_LIMITED'
+  | 'SECTION_REVIEW_REQUIRED'
   | 'UNAVAILABLE';
 
 const errorMessages: Record<QuizRepositoryErrorCode, string> = {
@@ -17,6 +18,7 @@ const errorMessages: Record<QuizRepositoryErrorCode, string> = {
   SESSION_INCOMPLETE: '還有題目尚未完成，暫時不能結算。',
   SESSION_NOT_FOUND: '找不到這次挑戰，或你沒有檢視權限。',
   RATE_LIMITED: '挑戰資料讀取過於頻繁，請稍後再試。',
+  SECTION_REVIEW_REQUIRED: '請先完成本小節的必修複習卡，再開始挑戰。',
   UNAVAILABLE: '答題服務暫時無法使用，請稍後重試。',
 };
 
@@ -33,6 +35,9 @@ export class QuizRepositoryError extends Error {
 export const mapServerError = (message: string): QuizRepositoryError => {
   if (message.includes('CHAPTER_LOCKED')) {
     return new QuizRepositoryError('CHAPTER_LOCKED');
+  }
+  if (message.includes('SECTION_REVIEW_REQUIRED')) {
+    return new QuizRepositoryError('SECTION_REVIEW_REQUIRED');
   }
   if (message.includes('AUTH_REQUIRED')) {
     return new QuizRepositoryError('AUTH_REQUIRED');

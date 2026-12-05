@@ -24,8 +24,10 @@ import {
 import { studentChapterMapKey } from './use-chapter-map';
 
 export const learningKeys = {
-  chapterReview: (chapterId: string) =>
-    ['learning', 'chapter-review', chapterId] as const,
+  chapterReview: (chapterId?: string) =>
+    chapterId === undefined
+      ? (['learning', 'chapter-review'] as const)
+      : (['learning', 'chapter-review', chapterId] as const),
   classroomProgress: (classroomId: string) =>
     ['learning', 'classroom-progress', classroomId] as const,
   mistakes: ['learning', 'mistakes'] as const,
@@ -131,6 +133,9 @@ export function useCompleteReviewCard(
     mutationFn: (input) => resolved.completeReviewCard(input),
     onSuccess: async () => {
       await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: learningKeys.chapterReview(chapterId),
+        }),
         queryClient.invalidateQueries({
           queryKey: learningKeys.reviewProgress,
         }),

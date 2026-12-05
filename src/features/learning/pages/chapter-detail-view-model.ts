@@ -1,5 +1,8 @@
 import type { ChapterAccessBlocker } from '../api/chapter-map';
-import type { LearningErrorCode } from '../api/learning-repository';
+import type {
+  LearningErrorCode,
+  SectionChallengeReview,
+} from '../api/learning-repository';
 import type { ChapterStatus } from '../lib/progress-status';
 
 export type ChapterDetailRetryTarget = 'chapter-map' | 'chapter-content';
@@ -47,6 +50,7 @@ export type ChapterDetailCardView = Readonly<{
 }>;
 
 export type ChapterDetailSubtopicView = Readonly<{
+  challengeReview?: SectionChallengeReview | null;
   quizTemplateId: string | null;
   subtopicId: string;
   title: string;

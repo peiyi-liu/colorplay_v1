@@ -85,6 +85,13 @@ select is(
   'chapter challenge freezes CR questions only'
 );
 
+-- Meet the section start prerequisite before checking question routing.
+select public.complete_review_card(card.id, gen_random_uuid())
+from public.review_cards card
+join public.subtopics subtopic on subtopic.id = card.subtopic_id
+where subtopic.section_id = 'cd732278-0bfe-1293-19e1-338db3fe6a3c'
+  and subtopic.status = 'published' and card.status = 'published';
+
 select set_config(
   'test.section_session',
   public.create_quiz_session(

@@ -57,6 +57,14 @@ export function ChapterReviewLibrary({
   const activeSubtopic =
     subtopics.find((subtopic) => subtopic.subtopicId === activeSubtopicId) ??
     initialSubtopic;
+  const review = activeSubtopic?.challengeReview;
+  let challengeBlocker = '暫時無法確認複習進度';
+  if (!activeSubtopic?.quizTemplateId) challengeBlocker = '題庫準備中';
+  else if (review?.required === 0) challengeBlocker = '複習內容準備中';
+  else if (review) {
+    challengeBlocker = `還有 ${String(review.required - review.completed)} 張必修複習卡未完成`;
+  }
+
   const pageCount = Math.max(
     1,
     Math.ceil((activeSubtopic?.cards.length ?? 0) / CARDS_PER_PAGE),
@@ -129,7 +137,7 @@ export function ChapterReviewLibrary({
             className="chapter-archive__challenge-actions"
             role="group"
           >
-            {activeSubtopic?.quizTemplateId ? (
+            {activeSubtopic?.quizTemplateId && review?.canStart ? (
               <Link
                 className="secondary-action chapter-archive__challenge-action"
                 to={`/app/quiz/new?template=${activeSubtopic.quizTemplateId}`}
@@ -138,14 +146,13 @@ export function ChapterReviewLibrary({
               </Link>
             ) : (
               <button
-                aria-label="小節挑戰（題庫準備中）"
+                aria-label={`小節挑戰（${challengeBlocker}）`}
                 className="secondary-action chapter-archive__challenge-action"
                 disabled
-                title="小節題庫完成綁定後開放"
                 type="button"
               >
                 <span>小節挑戰</span>
-                <small>題庫準備中</small>
+                <small>{challengeBlocker}</small>
               </button>
             )}
             {challengeHref ? (
