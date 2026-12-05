@@ -150,13 +150,36 @@ describe('automatic Staging deployment', () => {
 
     expect(workflow).toMatch(/push:\n\s+branches:\n\s+- staging/u);
     expect(workflow).toContain('COLORPLAY_DEPLOYMENT_ENVIRONMENT: staging');
-    expect(workflow).toContain('colorplay-staging-web');
     expect(workflow).toContain('staging.colorplayapp.com');
     expect(workflow).toContain('github.sha');
     expect(workflow).toContain('supabase functions deploy');
     expect(workflow).toContain('STAGING_SUPABASE_PROJECT_REF');
     expect(workflow).not.toMatch(
       /PRODUCTION|production-project|https:\/\/colorplayapp\.com/u,
+    );
+  });
+
+  it('requires the project guard and checks public identity before recording the release', async () => {
+    const workflow = await readFile(
+      '.github/workflows/staging-deploy.yml',
+      'utf8',
+    );
+    const orderedSteps = [
+      'staging-artifact-routing.ts project',
+      'vercel build',
+      'vercel deploy',
+      'staging-artifact-auth.ts',
+      'staging-artifact-routing.ts assign',
+      'record-staging-monitor-proof.mjs',
+    ];
+    let previous = -1;
+    for (const step of orderedSteps) {
+      const position = workflow.indexOf(step);
+      expect(position).toBeGreaterThan(previous);
+      previous = position;
+    }
+    expect(workflow).toContain(
+      'STAGING_DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}',
     );
   });
 
